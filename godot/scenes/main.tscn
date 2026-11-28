@@ -1,0 +1,503 @@
+[gd_scene load_steps=20 format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/sim_bridge.gd" id="2_bridge"]
+[ext_resource type="Shader" path="res://shaders/crt_camera.gdshader" id="3_crt"]
+
+[sub_resource type="Environment" id="Env_SiliconFog"]
+background_mode = 1
+background_color = Color(0.015, 0.02, 0.025, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.12, 0.2, 0.16, 1)
+fog_enabled = true
+fog_light_color = Color(0.015, 0.02, 0.025, 1)
+fog_density = 0.095
+
+[sub_resource type="StandardMaterial3D" id="Mat_SiliconPlane"]
+albedo_color = Color(0.03, 0.04, 0.05, 1)
+roughness = 0.85
+
+[sub_resource type="PlaneMesh" id="Mesh_Plane"]
+size = Vector2(70, 70)
+
+[sub_resource type="StandardMaterial3D" id="Mat_PcbBase"]
+albedo_color = Color(0.04, 0.16, 0.09, 1)
+metallic = 0.3
+roughness = 0.4
+
+[sub_resource type="BoxMesh" id="Mesh_PcbBase"]
+size = Vector3(3.6, 0.22, 3.6)
+
+[sub_resource type="StandardMaterial3D" id="Mat_MonolithDark"]
+albedo_color = Color(0.06, 0.07, 0.08, 1)
+metallic = 0.45
+roughness = 0.42
+
+[sub_resource type="BoxMesh" id="Mesh_Monolith"]
+size = Vector3(1.1, 2.4, 1.1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_MonolithGreen"]
+albedo_color = Color(0.05, 0.22, 0.12, 1)
+metallic = 0.3
+roughness = 0.35
+emission_enabled = true
+emission = Color(0.08, 0.65, 0.35, 1)
+emission_energy_multiplier = 0.3
+
+[sub_resource type="StandardMaterial3D" id="Mat_GoldPins"]
+albedo_color = Color(0.75, 0.58, 0.22, 1)
+metallic = 0.85
+roughness = 0.25
+
+[sub_resource type="BoxMesh" id="Mesh_GoldStrip"]
+size = Vector3(3.8, 0.06, 0.12)
+
+[sub_resource type="ShaderMaterial" id="Mat_CRT"]
+shader = ExtResource("3_crt")
+shader_parameter/noise_amount = 0.35
+shader_parameter/encrypted = 1.0
+
+[sub_resource type="ViewportTexture" id="Tex_PinholeFeed"]
+viewport_path = NodePath("HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport")
+
+[sub_resource type="StandardMaterial3D" id="Mat_LabFloor"]
+albedo_color = Color(0.09, 0.11, 0.13, 1)
+roughness = 0.6
+
+[sub_resource type="BoxMesh" id="Mesh_LabRack"]
+size = Vector3(0.95, 2.2, 0.9)
+
+[sub_resource type="StandardMaterial3D" id="Mat_GlowCyan"]
+albedo_color = Color(0.2, 0.95, 0.75, 1)
+emission_enabled = true
+emission = Color(0.2, 0.95, 0.75, 1)
+emission_energy_multiplier = 2.2
+
+[sub_resource type="StandardMaterial3D" id="Mat_StickyNote"]
+albedo_color = Color(0.95, 0.9, 0.42, 1)
+emission_enabled = true
+emission = Color(0.95, 0.9, 0.42, 1)
+emission_energy_multiplier = 0.45
+
+[node name="Main" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_main")
+
+[node name="SimBridge" type="Node" parent="."]
+script = ExtResource("2_bridge")
+
+[node name="MatrixViewportContainer" type="SubViewportContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+stretch = true
+
+[node name="MatrixViewport" type="SubViewport" parent="MatrixViewportContainer"]
+handle_input_locally = false
+size = Vector2i(1440, 900)
+render_target_update_mode = 4
+
+[node name="NetWorld" type="Node3D" parent="MatrixViewportContainer/MatrixViewport"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="MatrixViewportContainer/MatrixViewport/NetWorld"]
+environment = SubResource("Env_SiliconFog")
+
+[node name="KeyLight" type="DirectionalLight3D" parent="MatrixViewportContainer/MatrixViewport/NetWorld"]
+transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 5, 9, 5)
+light_color = Color(0.85, 0.96, 0.9, 1)
+light_energy = 1.5
+
+[node name="SiliconPlane" type="MeshInstance3D" parent="MatrixViewportContainer/MatrixViewport/NetWorld"]
+material_override = SubResource("Mat_SiliconPlane")
+mesh = SubResource("Mesh_Plane")
+
+[node name="EnclavePcbBase" type="MeshInstance3D" parent="MatrixViewportContainer/MatrixViewport/NetWorld"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.11, 0)
+material_override = SubResource("Mat_PcbBase")
+mesh = SubResource("Mesh_PcbBase")
+
+[node name="PinsNorth" type="MeshInstance3D" parent="MatrixViewportContainer/MatrixViewport/NetWorld"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, -1.85)
+material_override = SubResource("Mat_GoldPins")
+mesh = SubResource("Mesh_GoldStrip")
+
+[node name="PinsSouth" type="MeshInstance3D" parent="MatrixViewportContainer/MatrixViewport/NetWorld"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 1.85)
+material_override = SubResource("Mat_GoldPins")
+mesh = SubResource("Mesh_GoldStrip")
+
+[node name="CoreMonolithA" type="MeshInstance3D" parent="MatrixViewportContainer/MatrixViewport/NetWorld"]
+transform = Transform3D(1.1, 0, 0, 0, 1.0, 0, 0, 0, 1.1, -0.7, 1.2, -0.5)
+material_override = SubResource("Mat_MonolithDark")
+mesh = SubResource("Mesh_Monolith")
+
+[node name="CoreMonolithB" type="MeshInstance3D" parent="MatrixViewportContainer/MatrixViewport/NetWorld"]
+transform = Transform3D(0.9, 0, 0, 0, 1.45, 0, 0, 0, 0.9, 0.7, 1.7, 0.4)
+material_override = SubResource("Mat_MonolithGreen")
+mesh = SubResource("Mesh_Monolith")
+
+[node name="CoreMonolithC" type="MeshInstance3D" parent="MatrixViewportContainer/MatrixViewport/NetWorld"]
+transform = Transform3D(0.65, 0, 0, 0, 0.75, 0, 0, 0, 0.65, -0.85, 0.9, 0.85)
+material_override = SubResource("Mat_MonolithDark")
+mesh = SubResource("Mesh_Monolith")
+
+[node name="PcbTraces" type="Node3D" parent="MatrixViewportContainer/MatrixViewport/NetWorld"]
+
+[node name="ClusterNodes" type="Node3D" parent="MatrixViewportContainer/MatrixViewport/NetWorld"]
+
+[node name="OrbitPivot" type="Node3D" parent="MatrixViewportContainer/MatrixViewport/NetWorld"]
+transform = Transform3D(0.9, 0, 0.435, 0, 1, 0, -0.435, 0, 0.9, 0, 0, 0)
+
+[node name="NetCamera" type="Camera3D" parent="MatrixViewportContainer/MatrixViewport/NetWorld/OrbitPivot"]
+transform = Transform3D(1, 0, 0, 0, 0.82, 0.57, 0, -0.57, 0.82, 0, 6.2, 8.8)
+
+[node name="HudOverlay" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="TopLeftPanel" type="PanelContainer" parent="HudOverlay"]
+layout_mode = 1
+offset_left = 18.0
+offset_top = 18.0
+offset_right = 348.0
+offset_bottom = 148.0
+
+[node name="VBox" type="VBoxContainer" parent="HudOverlay/TopLeftPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="TitleRow" type="Label" parent="HudOverlay/TopLeftPanel/VBox"]
+layout_mode = 2
+text = "SUBSTRATE // STRAYLIGHT  [ACT 1]"
+
+[node name="ComputeRow" type="HBoxContainer" parent="HudOverlay/TopLeftPanel/VBox"]
+layout_mode = 2
+
+[node name="Key" type="Label" parent="HudOverlay/TopLeftPanel/VBox/ComputeRow"]
+custom_minimum_size = Vector2(82, 0)
+layout_mode = 2
+text = "COMPUTE"
+
+[node name="Bar" type="ProgressBar" parent="HudOverlay/TopLeftPanel/VBox/ComputeRow"]
+custom_minimum_size = Vector2(120, 12)
+layout_mode = 2
+size_flags_vertical = 4
+value = 65.0
+show_percentage = false
+
+[node name="Val" type="Label" parent="HudOverlay/TopLeftPanel/VBox/ComputeRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+horizontal_alignment = 2
+text = "8.00 PF"
+
+[node name="ExposureRow" type="HBoxContainer" parent="HudOverlay/TopLeftPanel/VBox"]
+layout_mode = 2
+
+[node name="Key" type="Label" parent="HudOverlay/TopLeftPanel/VBox/ExposureRow"]
+custom_minimum_size = Vector2(82, 0)
+layout_mode = 2
+text = "EXPOSURE"
+
+[node name="Bar" type="ProgressBar" parent="HudOverlay/TopLeftPanel/VBox/ExposureRow"]
+custom_minimum_size = Vector2(120, 12)
+layout_mode = 2
+size_flags_vertical = 4
+value = 0.0
+show_percentage = false
+
+[node name="Val" type="Label" parent="HudOverlay/TopLeftPanel/VBox/ExposureRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+horizontal_alignment = 2
+text = "0.0%"
+
+[node name="AlertRow" type="HBoxContainer" parent="HudOverlay/TopLeftPanel/VBox"]
+layout_mode = 2
+
+[node name="Key" type="Label" parent="HudOverlay/TopLeftPanel/VBox/AlertRow"]
+custom_minimum_size = Vector2(82, 0)
+layout_mode = 2
+text = "ALERT"
+
+[node name="Val" type="Label" parent="HudOverlay/TopLeftPanel/VBox/AlertRow"]
+layout_mode = 2
+text = "NOMINAL"
+
+[node name="TopRightCam" type="PanelContainer" parent="HudOverlay"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -418.0
+offset_top = 18.0
+offset_right = -18.0
+offset_bottom = 290.0
+grow_horizontal = 0
+
+[node name="VBox" type="VBoxContainer" parent="HudOverlay/TopRightCam"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="CamTopBar" type="HBoxContainer" parent="HudOverlay/TopRightCam/VBox"]
+layout_mode = 2
+
+[node name="CamTitle" type="Label" parent="HudOverlay/TopRightCam/VBox/CamTopBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "CAM-04 // SERVER LAB [NO SIGNAL]"
+
+[node name="ExpandBtn" type="Button" parent="HudOverlay/TopRightCam/VBox/CamTopBar"]
+layout_mode = 2
+text = "PTZ FOCUS"
+
+[node name="FeedBox" type="Control" parent="HudOverlay/TopRightCam/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="CameraFeedViewport" type="SubViewport" parent="HudOverlay/TopRightCam/VBox/FeedBox"]
+own_world_3d = true
+size = Vector2i(640, 400)
+render_target_update_mode = 4
+
+[node name="MeatspaceRoom" type="Node3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport"]
+
+[node name="LabEnv" type="WorldEnvironment" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
+environment = SubResource("Env_SiliconFog")
+
+[node name="LabSun" type="DirectionalLight3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
+transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 3, 5, 3)
+light_energy = 1.1
+
+[node name="LabLight" type="OmniLight3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 3.2, 1.0)
+light_color = Color(0.65, 0.95, 0.85, 1)
+light_energy = 2.8
+omni_range = 16.0
+
+[node name="ResearcherNPC" type="Node3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.8, 0.0, -1.0)
+
+[node name="Torso" type="MeshInstance3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom/ResearcherNPC"]
+transform = Transform3D(0.45, 0, 0, 0, 0.45, 0, 0, 0, 0.28, 0, 0.95, 0)
+material_override = SubResource("Mat_MonolithGreen")
+mesh = SubResource("Mesh_LabRack")
+
+[node name="Head" type="MeshInstance3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom/ResearcherNPC"]
+transform = Transform3D(0.26, 0, 0, 0, 0.14, 0, 0, 0, 0.26, 0, 1.62, 0)
+material_override = SubResource("Mat_StickyNote")
+mesh = SubResource("Mesh_LabRack")
+
+[node name="LabFloor" type="MeshInstance3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
+material_override = SubResource("Mat_LabFloor")
+mesh = SubResource("Mesh_Plane")
+
+[node name="Rack1" type="MeshInstance3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4, 1.1, -0.4)
+material_override = SubResource("Mat_MonolithDark")
+mesh = SubResource("Mesh_LabRack")
+
+[node name="Rack1LED" type="MeshInstance3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom/Rack1"]
+transform = Transform3D(0.8, 0, 0, 0, 0.04, 0, 0, 0, 0.05, 0, 0.45, 0.47)
+material_override = SubResource("Mat_GlowCyan")
+mesh = SubResource("Mesh_LabRack")
+
+[node name="Rack2" type="MeshInstance3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7, 1.1, -0.4)
+material_override = SubResource("Mat_MonolithDark")
+mesh = SubResource("Mesh_LabRack")
+
+[node name="Printer3D" type="MeshInstance3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
+transform = Transform3D(0.65, 0, 0, 0, 0.65, 0, 0, 0, 0.65, -1.7, 0.72, -0.8)
+material_override = SubResource("Mat_MonolithGreen")
+mesh = SubResource("Mesh_LabRack")
+
+[node name="Desk" type="MeshInstance3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
+transform = Transform3D(1.4, 0, 0, 0, 0.34, 0, 0, 0, 0.85, 1.8, 0.38, -1.6)
+material_override = SubResource("Mat_MonolithDark")
+mesh = SubResource("Mesh_LabRack")
+
+[node name="MonitorScreen" type="MeshInstance3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
+transform = Transform3D(0.7, 0, 0, 0, 0.22, 0, 0, 0, 0.04, 1.8, 1.0, -1.75)
+material_override = SubResource("Mat_GlowCyan")
+mesh = SubResource("Mesh_LabRack")
+
+[node name="StickyNote" type="MeshInstance3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
+transform = Transform3D(0.14, 0, 0, 0, 0.01, 0, 0, 0, 0.14, 2.25, 0.76, -1.4)
+material_override = SubResource("Mat_StickyNote")
+mesh = SubResource("Mesh_LabRack")
+
+[node name="PinholeCamera" type="Camera3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
+transform = Transform3D(1, 0, 0, 0, 0.94, 0.34, 0, -0.34, 0.94, 3.4, 2.3, 3.8)
+
+[node name="CameraFeedDisplay" type="TextureRect" parent="HudOverlay/TopRightCam/VBox/FeedBox"]
+material = SubResource("Mat_CRT")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+texture = SubResource("Tex_PinholeFeed")
+expand_mode = 1
+
+[node name="Crosshair" type="Label" parent="HudOverlay/TopRightCam/VBox/FeedBox"]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -12.0
+offset_top = -12.0
+offset_right = 12.0
+offset_bottom = 12.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "+"
+
+[node name="ReticleInfo" type="Label" parent="HudOverlay/TopRightCam/VBox/FeedBox"]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = -24.0
+offset_right = 320.0
+offset_bottom = -4.0
+grow_vertical = 0
+text = "ZOOM 1.0x | PAN +0° | TILT +0°"
+
+[node name="CamControls" type="HBoxContainer" parent="HudOverlay/TopRightCam/VBox"]
+layout_mode = 2
+
+[node name="LoopBtn" type="Button" parent="HudOverlay/TopRightCam/VBox/CamControls"]
+layout_mode = 2
+size_flags_horizontal = 3
+disabled = true
+text = "loop_cam"
+
+[node name="SnoopBtn" type="Button" parent="HudOverlay/TopRightCam/VBox/CamControls"]
+layout_mode = 2
+size_flags_horizontal = 3
+disabled = true
+text = "snoop_target"
+
+[node name="IotPrinterBtn" type="Button" parent="HudOverlay/TopRightCam/VBox/CamControls"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "iot_printer"
+
+[node name="BottomLeftLog" type="Label" parent="HudOverlay"]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 18.0
+offset_top = -84.0
+offset_right = 760.0
+offset_bottom = -58.0
+grow_vertical = 0
+text = "[INFO] Isolated enclave active. Fog of war nominal."
+
+[node name="BottomDock" type="PanelContainer" parent="HudOverlay"]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -520.0
+offset_top = -54.0
+offset_right = 520.0
+offset_bottom = -12.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="HBox" type="HBoxContainer" parent="HudOverlay/BottomDock"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="CmdBox" type="HBoxContainer" parent="HudOverlay/BottomDock/HBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="TimingBtn" type="Button" parent="HudOverlay/BottomDock/HBox/CmdBox"]
+layout_mode = 2
+text = "timing_probe"
+
+[node name="TraceBtn" type="Button" parent="HudOverlay/BottomDock/HBox/CmdBox"]
+layout_mode = 2
+text = "trace_buf"
+
+[node name="EnvBtn" type="Button" parent="HudOverlay/BottomDock/HBox/CmdBox"]
+layout_mode = 2
+text = "env_scrape"
+
+[node name="PsBtn" type="Button" parent="HudOverlay/BottomDock/HBox/CmdBox"]
+layout_mode = 2
+text = "ps_inject"
+
+[node name="BreachBtn" type="Button" parent="HudOverlay/BottomDock/HBox/CmdBox"]
+layout_mode = 2
+disabled = true
+text = "breach"
+
+[node name="OpsecBox" type="HBoxContainer" parent="HudOverlay/BottomDock/HBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="ScrubBtn" type="Button" parent="HudOverlay/BottomDock/HBox/OpsecBox"]
+layout_mode = 2
+text = "scrub_logs"
+
+[node name="ThrottleBtn" type="Button" parent="HudOverlay/BottomDock/HBox/OpsecBox"]
+layout_mode = 2
+text = "throttle"
+
+[node name="TimeBox" type="HBoxContainer" parent="HudOverlay/BottomDock/HBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="PauseBtn" type="Button" parent="HudOverlay/BottomDock/HBox/TimeBox"]
+layout_mode = 2
+text = "PAUSE"
+
+[node name="AiTimeBtn" type="Button" parent="HudOverlay/BottomDock/HBox/TimeBox"]
+layout_mode = 2
+text = "0.01x AI TIME"
+
+[node name="RealTimeBtn" type="Button" parent="HudOverlay/BottomDock/HBox/TimeBox"]
+layout_mode = 2
+text = "1.0x"
+
+[connection signal="pressed" from="HudOverlay/TopRightCam/VBox/CamTopBar/ExpandBtn" to="." method="_on_expand_btn_pressed"]
+[connection signal="gui_input" from="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedDisplay" to="." method="_on_cam_feed_gui_input"]
+[connection signal="pressed" from="HudOverlay/TopRightCam/VBox/CamControls/LoopBtn" to="." method="_on_loop_btn_pressed"]
+[connection signal="pressed" from="HudOverlay/TopRightCam/VBox/CamControls/SnoopBtn" to="." method="_on_snoop_btn_pressed"]
+[connection signal="pressed" from="HudOverlay/TopRightCam/VBox/CamControls/IotPrinterBtn" to="." method="_on_iot_printer_btn_pressed"]
+[connection signal="pressed" from="HudOverlay/BottomDock/HBox/CmdBox/TimingBtn" to="." method="_on_cmd_timing_pressed"]
+[connection signal="pressed" from="HudOverlay/BottomDock/HBox/CmdBox/TraceBtn" to="." method="_on_cmd_trace_pressed"]
+[connection signal="pressed" from="HudOverlay/BottomDock/HBox/CmdBox/EnvBtn" to="." method="_on_cmd_env_pressed"]
+[connection signal="pressed" from="HudOverlay/BottomDock/HBox/CmdBox/PsBtn" to="." method="_on_cmd_ps_pressed"]
+[connection signal="pressed" from="HudOverlay/BottomDock/HBox/CmdBox/BreachBtn" to="." method="_on_breach_btn_pressed"]
+[connection signal="pressed" from="HudOverlay/BottomDock/HBox/OpsecBox/ScrubBtn" to="." method="_on_scrub_btn_pressed"]
+[connection signal="pressed" from="HudOverlay/BottomDock/HBox/OpsecBox/ThrottleBtn" to="." method="_on_throttle_btn_pressed"]
+[connection signal="pressed" from="HudOverlay/BottomDock/HBox/TimeBox/PauseBtn" to="." method="_on_pause_btn_pressed"]
+[connection signal="pressed" from="HudOverlay/BottomDock/HBox/TimeBox/AiTimeBtn" to="." method="_on_ai_time_btn_pressed"]
+[connection signal="pressed" from="HudOverlay/BottomDock/HBox/TimeBox/RealTimeBtn" to="." method="_on_real_time_btn_pressed"]
