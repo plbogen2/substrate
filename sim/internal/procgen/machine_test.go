@@ -3,7 +3,7 @@ package procgen
 import "testing"
 
 func TestGenerateTier1InvariantsAndDeterminism(t *testing.T) {
-	for seed := uint32(0); seed < 30; seed++ {
+	for seed := uint32(0); seed < 120; seed++ {
 		a := GenerateTier1(seed)
 		b := GenerateTier1(seed)
 		if err := ValidateTier1(a); err != nil {
@@ -43,5 +43,15 @@ func TestValidateTier1Errors(t *testing.T) {
 	noCam.Cameras = nil
 	if err := ValidateTier1(noCam); err == nil {
 		t.Fatalf("expected error for missing cameras")
+	}
+
+	// Fewer than 2 escape paths
+	noEscape := valid
+	noEscape.GatewayEnabled = false
+	noEscape.LaptopDualHome = false
+	noEscape.IotDualHome = false
+	noEscape.SocialBridge = false
+	if err := ValidateTier1(noEscape); err == nil {
+		t.Fatalf("expected error for <2 escape paths")
 	}
 }

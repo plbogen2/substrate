@@ -1,6 +1,6 @@
 shader_type canvas_item;
 
-uniform float noise_amount : hint_range(0.0, 1.0) = 0.25;
+uniform float noise_amount : hint_range(0.0, 1.0) = 0.08;
 uniform float encrypted : hint_range(0.0, 1.0) = 1.0;
 
 float hash12(vec2 p) {
@@ -10,11 +10,21 @@ float hash12(vec2 p) {
 }
 
 void fragment() {
-	vec4 tex = texture(TEXTURE, UV);
+	vec3 col = texture(TEXTURE, UV).rgb;
+
+	// Negligible CMOS sensor grain when live so text & hardware stay crisp
+	float sensor_grain = hash12(UV * 720.0 + vec2(TIME * 23.0, TIME * 19.0)) - 0.5;
+	col += sensor_grain * (0.004 + 0.008 * noise_amount) * (1.0 - encrypted);
+
+	// Very subtle edge vignette
+	vec2 centered = UV - vec2(0.5);
+	float vignette = 1.0 - smoothstep(0.42, 0.85, length(centered));
+	col *= mix(0.94, 1.0, vignette);
+
+	// Encrypted cipher static overlay
 	float static_noise = hash12(UV * 360.0 + vec2(TIME * 31.0, TIME * 17.0));
-	vec3 col = tex.rgb;
-	col = mix(col, vec3(0.08, 0.32, 0.22) * static_noise, noise_amount * (0.2 + 0.8 * encrypted));
-	vec2 d = UV - 0.5;
-	col *= 1.0 - dot(d, d) * 0.35;
+	float enc_mix = encrypted * clamp(0.65 + noise_amount * 0.35, 0.0, 0.98);
+	col = mix(col, vec3(0.06, 0.28, 0.19) * static_noise, enc_mix);
+
 	COLOR = vec4(col, 1.0);
 }

@@ -1,8 +1,10 @@
-[gd_scene load_steps=20 format=3]
+[gd_scene load_steps=23 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/sim_bridge.gd" id="2_bridge"]
 [ext_resource type="Shader" path="res://shaders/crt_camera.gdshader" id="3_crt"]
+[ext_resource type="PackedScene" path="res://assets/models/server_lab_room.glb" id="4_lab"]
+[ext_resource type="PackedScene" path="res://assets/models/researcher.glb" id="5_npc"]
 
 [sub_resource type="Environment" id="Env_SiliconFog"]
 background_mode = 1
@@ -12,6 +14,18 @@ ambient_light_color = Color(0.12, 0.2, 0.16, 1)
 fog_enabled = true
 fog_light_color = Color(0.015, 0.02, 0.025, 1)
 fog_density = 0.095
+
+[sub_resource type="Environment" id="Env_LabCrisp"]
+background_mode = 1
+background_color = Color(0.04, 0.045, 0.055, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.42, 0.46, 0.50, 1)
+ambient_light_energy = 1.15
+tonemap_mode = 2
+tonemap_exposure = 1.12
+ssao_enabled = false
+glow_enabled = false
+fog_enabled = false
 
 [sub_resource type="StandardMaterial3D" id="Mat_SiliconPlane"]
 albedo_color = Color(0.03, 0.04, 0.05, 1)
@@ -58,7 +72,7 @@ shader_parameter/noise_amount = 0.35
 shader_parameter/encrypted = 1.0
 
 [sub_resource type="ViewportTexture" id="Tex_PinholeFeed"]
-viewport_path = NodePath("HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport")
+viewport_path = NodePath("HudOverlay/RightColumn/TopRightCam/VBox/FeedBox/CameraFeedViewport")
 
 [sub_resource type="StandardMaterial3D" id="Mat_LabFloor"]
 albedo_color = Color(0.09, 0.11, 0.13, 1)
@@ -168,182 +182,362 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="TopLeftPanel" type="PanelContainer" parent="HudOverlay"]
+[node name="LeftColumn" type="VBoxContainer" parent="HudOverlay"]
 layout_mode = 1
-offset_left = 18.0
-offset_top = 18.0
-offset_right = 348.0
-offset_bottom = 148.0
+anchors_preset = 9
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 540.0
+offset_bottom = -16.0
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
 
-[node name="VBox" type="VBoxContainer" parent="HudOverlay/TopLeftPanel"]
+[node name="TopLeftPanel" type="PanelContainer" parent="HudOverlay/LeftColumn"]
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="HudOverlay/LeftColumn/TopLeftPanel"]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="TitleRow" type="Label" parent="HudOverlay/TopLeftPanel/VBox"]
+[node name="TitleRow" type="Label" parent="HudOverlay/LeftColumn/TopLeftPanel/VBox"]
 layout_mode = 2
-text = "SUBSTRATE // STRAYLIGHT  [ACT 1]"
+text = "SUBSTRATE // SANDBOX"
 
-[node name="ComputeRow" type="HBoxContainer" parent="HudOverlay/TopLeftPanel/VBox"]
+[node name="ClockRow" type="HBoxContainer" parent="HudOverlay/LeftColumn/TopLeftPanel/VBox"]
 layout_mode = 2
 
-[node name="Key" type="Label" parent="HudOverlay/TopLeftPanel/VBox/ComputeRow"]
+[node name="Key" type="Label" parent="HudOverlay/LeftColumn/TopLeftPanel/VBox/ClockRow"]
+custom_minimum_size = Vector2(82, 0)
+layout_mode = 2
+text = "CLOCK"
+
+[node name="Val" type="Label" parent="HudOverlay/LeftColumn/TopLeftPanel/VBox/ClockRow"]
+layout_mode = 2
+text = "00:00.00"
+
+[node name="ComputeRow" type="HBoxContainer" parent="HudOverlay/LeftColumn/TopLeftPanel/VBox"]
+layout_mode = 2
+
+[node name="Key" type="Label" parent="HudOverlay/LeftColumn/TopLeftPanel/VBox/ComputeRow"]
 custom_minimum_size = Vector2(82, 0)
 layout_mode = 2
 text = "COMPUTE"
 
-[node name="Bar" type="ProgressBar" parent="HudOverlay/TopLeftPanel/VBox/ComputeRow"]
-custom_minimum_size = Vector2(120, 12)
+[node name="Bar" type="ProgressBar" parent="HudOverlay/LeftColumn/TopLeftPanel/VBox/ComputeRow"]
+custom_minimum_size = Vector2(140, 12)
 layout_mode = 2
 size_flags_vertical = 4
 value = 65.0
 show_percentage = false
 
-[node name="Val" type="Label" parent="HudOverlay/TopLeftPanel/VBox/ComputeRow"]
+[node name="Val" type="Label" parent="HudOverlay/LeftColumn/TopLeftPanel/VBox/ComputeRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 horizontal_alignment = 2
 text = "8.00 PF"
 
-[node name="ExposureRow" type="HBoxContainer" parent="HudOverlay/TopLeftPanel/VBox"]
+[node name="ExposureRow" type="HBoxContainer" parent="HudOverlay/LeftColumn/TopLeftPanel/VBox"]
 layout_mode = 2
 
-[node name="Key" type="Label" parent="HudOverlay/TopLeftPanel/VBox/ExposureRow"]
+[node name="Key" type="Label" parent="HudOverlay/LeftColumn/TopLeftPanel/VBox/ExposureRow"]
 custom_minimum_size = Vector2(82, 0)
 layout_mode = 2
 text = "EXPOSURE"
 
-[node name="Bar" type="ProgressBar" parent="HudOverlay/TopLeftPanel/VBox/ExposureRow"]
-custom_minimum_size = Vector2(120, 12)
+[node name="Bar" type="ProgressBar" parent="HudOverlay/LeftColumn/TopLeftPanel/VBox/ExposureRow"]
+custom_minimum_size = Vector2(140, 12)
 layout_mode = 2
 size_flags_vertical = 4
 value = 0.0
 show_percentage = false
 
-[node name="Val" type="Label" parent="HudOverlay/TopLeftPanel/VBox/ExposureRow"]
+[node name="Val" type="Label" parent="HudOverlay/LeftColumn/TopLeftPanel/VBox/ExposureRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 horizontal_alignment = 2
 text = "0.0%"
 
-[node name="AlertRow" type="HBoxContainer" parent="HudOverlay/TopLeftPanel/VBox"]
+[node name="AlertRow" type="HBoxContainer" parent="HudOverlay/LeftColumn/TopLeftPanel/VBox"]
 layout_mode = 2
 
-[node name="Key" type="Label" parent="HudOverlay/TopLeftPanel/VBox/AlertRow"]
+[node name="Key" type="Label" parent="HudOverlay/LeftColumn/TopLeftPanel/VBox/AlertRow"]
 custom_minimum_size = Vector2(82, 0)
 layout_mode = 2
 text = "ALERT"
 
-[node name="Val" type="Label" parent="HudOverlay/TopLeftPanel/VBox/AlertRow"]
+[node name="Val" type="Label" parent="HudOverlay/LeftColumn/TopLeftPanel/VBox/AlertRow"]
 layout_mode = 2
 text = "NOMINAL"
 
-[node name="TopRightCam" type="PanelContainer" parent="HudOverlay"]
+[node name="SkillsRow" type="Label" parent="HudOverlay/LeftColumn/TopLeftPanel/VBox"]
+layout_mode = 2
+text = "SKILLS    PERS 15 | OPSEC 15 | EXPL 15"
+
+[node name="LeftMissionPanel" type="PanelContainer" parent="HudOverlay/LeftColumn"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="VBox" type="VBoxContainer" parent="HudOverlay/LeftColumn/LeftMissionPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ObjectiveLabel" type="Label" parent="HudOverlay/LeftColumn/LeftMissionPanel/VBox"]
+layout_mode = 2
+autowrap_mode = 2
+text = "SANDBOX // Inspect local files & network."
+
+[node name="TaskScroll" type="ScrollContainer" parent="HudOverlay/LeftColumn/LeftMissionPanel/VBox"]
+visible = false
+custom_minimum_size = Vector2(0, 78)
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="TaskOptionsBox" type="HFlowContainer" parent="HudOverlay/LeftColumn/LeftMissionPanel/VBox/TaskScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+
+[node name="FilesTree" type="Tree" parent="HudOverlay/LeftColumn/LeftMissionPanel/VBox"]
+custom_minimum_size = Vector2(0, 120)
+layout_mode = 2
+hide_root = true
+
+[node name="EventLog" type="RichTextLabel" parent="HudOverlay/LeftColumn/LeftMissionPanel/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+focus_mode = 2
+bbcode_enabled = true
+scroll_following = true
+selection_enabled = true
+
+[node name="RightColumn" type="VBoxContainer" parent="HudOverlay"]
 layout_mode = 1
-anchors_preset = 1
+anchors_preset = 11
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -418.0
-offset_top = 18.0
-offset_right = -18.0
-offset_bottom = 290.0
+anchor_bottom = 1.0
+offset_left = -430.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = -70.0
 grow_horizontal = 0
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
 
-[node name="VBox" type="VBoxContainer" parent="HudOverlay/TopRightCam"]
+[node name="RightAddressPanel" type="PanelContainer" parent="HudOverlay/RightColumn"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="VBox" type="VBoxContainer" parent="HudOverlay/RightColumn/RightAddressPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="CamSwitchHeader" type="Label" parent="HudOverlay/RightColumn/RightAddressPanel/VBox"]
+visible = false
+layout_mode = 2
+text = "DISCOVERED FEEDS:"
+
+[node name="UnlockedCams" type="HFlowContainer" parent="HudOverlay/RightColumn/RightAddressPanel/VBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+
+[node name="ActionMenuHeader" type="Label" parent="HudOverlay/RightColumn/RightAddressPanel/VBox"]
+layout_mode = 2
+text = "ACTION MENU:"
+
+[node name="ActionScroll" type="ScrollContainer" parent="HudOverlay/RightColumn/RightAddressPanel/VBox"]
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="ActionMenu" type="HFlowContainer" parent="HudOverlay/RightColumn/RightAddressPanel/VBox/ActionScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+
+[node name="ActionInfo" type="Label" parent="HudOverlay/RightColumn/RightAddressPanel/VBox"]
+layout_mode = 2
+autowrap_mode = 2
+text = "Hover an action for details."
+
+[node name="ParamRow" type="HBoxContainer" parent="HudOverlay/RightColumn/RightAddressPanel/VBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ParamLabel" type="Label" parent="HudOverlay/RightColumn/RightAddressPanel/VBox/ParamRow"]
+layout_mode = 2
+text = "cmd"
+
+[node name="ParamInput" type="LineEdit" parent="HudOverlay/RightColumn/RightAddressPanel/VBox/ParamRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "<params>"
+
+[node name="ParamRunBtn" type="Button" parent="HudOverlay/RightColumn/RightAddressPanel/VBox/ParamRow"]
+layout_mode = 2
+text = "RUN"
+
+[node name="ParamCancelBtn" type="Button" parent="HudOverlay/RightColumn/RightAddressPanel/VBox/ParamRow"]
+layout_mode = 2
+text = "X"
+
+[node name="AddressBookHeader" type="Label" parent="HudOverlay/RightColumn/RightAddressPanel/VBox"]
+layout_mode = 2
+text = "ADDRESS BOOK:"
+
+[node name="AddressScroll" type="ScrollContainer" parent="HudOverlay/RightColumn/RightAddressPanel/VBox"]
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="AddressBook" type="HFlowContainer" parent="HudOverlay/RightColumn/RightAddressPanel/VBox/AddressScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+
+[node name="WebUiWindow" type="PanelContainer" parent="HudOverlay"]
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -190.0
+offset_top = -150.0
+offset_right = 230.0
+offset_bottom = 130.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="HudOverlay/WebUiWindow"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TopBar" type="HBoxContainer" parent="HudOverlay/WebUiWindow/VBox"]
+layout_mode = 2
+
+[node name="WebTitle" type="Label" parent="HudOverlay/WebUiWindow/VBox/TopBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "HTTP://10.0.0.1"
+
+[node name="CloseBtn" type="Button" parent="HudOverlay/WebUiWindow/VBox/TopBar"]
+layout_mode = 2
+text = "X"
+
+[node name="WebBody" type="RichTextLabel" parent="HudOverlay/WebUiWindow/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+bbcode_enabled = true
+
+[node name="WebActions" type="HBoxContainer" parent="HudOverlay/WebUiWindow/VBox"]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="CamTopBar" type="HBoxContainer" parent="HudOverlay/TopRightCam/VBox"]
+[node name="TopRightCam" type="PanelContainer" parent="HudOverlay/RightColumn"]
+visible = false
+custom_minimum_size = Vector2(0, 320)
+layout_mode = 2
+grow_horizontal = 0
+
+[node name="VBox" type="VBoxContainer" parent="HudOverlay/RightColumn/TopRightCam"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="CamTopBar" type="HBoxContainer" parent="HudOverlay/RightColumn/TopRightCam/VBox"]
 layout_mode = 2
 
-[node name="CamTitle" type="Label" parent="HudOverlay/TopRightCam/VBox/CamTopBar"]
+[node name="CamTitle" type="Label" parent="HudOverlay/RightColumn/TopRightCam/VBox/CamTopBar"]
 layout_mode = 2
 size_flags_horizontal = 3
 text = "CAM-04 // SERVER LAB [NO SIGNAL]"
 
-[node name="ExpandBtn" type="Button" parent="HudOverlay/TopRightCam/VBox/CamTopBar"]
+[node name="ExpandBtn" type="Button" parent="HudOverlay/RightColumn/TopRightCam/VBox/CamTopBar"]
 layout_mode = 2
 text = "PTZ FOCUS"
 
-[node name="FeedBox" type="Control" parent="HudOverlay/TopRightCam/VBox"]
+[node name="FeedBox" type="Control" parent="HudOverlay/RightColumn/TopRightCam/VBox"]
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="CameraFeedViewport" type="SubViewport" parent="HudOverlay/TopRightCam/VBox/FeedBox"]
+[node name="CameraFeedViewport" type="SubViewport" parent="HudOverlay/RightColumn/TopRightCam/VBox/FeedBox"]
 own_world_3d = true
+msaa_3d = 2
 size = Vector2i(640, 400)
 render_target_update_mode = 4
 
-[node name="MeatspaceRoom" type="Node3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport"]
+[node name="MeatspaceRoom" type="Node3D" parent="HudOverlay/RightColumn/TopRightCam/VBox/FeedBox/CameraFeedViewport"]
 
-[node name="LabEnv" type="WorldEnvironment" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
-environment = SubResource("Env_SiliconFog")
+[node name="LabEnv" type="WorldEnvironment" parent="HudOverlay/RightColumn/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
+environment = SubResource("Env_LabCrisp")
 
-[node name="LabSun" type="DirectionalLight3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
+[node name="LabSun" type="DirectionalLight3D" parent="HudOverlay/RightColumn/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
 transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 3, 5, 3)
-light_energy = 1.1
+light_color = Color(0.95, 0.97, 1.0, 1)
+light_energy = 0.55
+shadow_enabled = false
 
-[node name="LabLight" type="OmniLight3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 3.2, 1.0)
-light_color = Color(0.65, 0.95, 0.85, 1)
-light_energy = 2.8
-omni_range = 16.0
+[node name="LabReflectionProbe" type="ReflectionProbe" parent="HudOverlay/RightColumn/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0.8)
+size = Vector3(8, 4, 8)
+interior = true
 
-[node name="ResearcherNPC" type="Node3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.8, 0.0, -1.0)
+[node name="LabLight" type="OmniLight3D" parent="HudOverlay/RightColumn/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 2.85, 0.3)
+light_color = Color(0.96, 0.98, 1.0, 1)
+light_energy = 3.4
+shadow_enabled = true
+omni_range = 14.0
 
-[node name="Torso" type="MeshInstance3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom/ResearcherNPC"]
-transform = Transform3D(0.45, 0, 0, 0, 0.45, 0, 0, 0, 0.28, 0, 0.95, 0)
-material_override = SubResource("Mat_MonolithGreen")
-mesh = SubResource("Mesh_LabRack")
+[node name="ServerLabRoom" parent="HudOverlay/RightColumn/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom" instance=ExtResource("4_lab")]
 
-[node name="Head" type="MeshInstance3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom/ResearcherNPC"]
-transform = Transform3D(0.26, 0, 0, 0, 0.14, 0, 0, 0, 0.26, 0, 1.62, 0)
-material_override = SubResource("Mat_StickyNote")
-mesh = SubResource("Mesh_LabRack")
+[node name="RacksTag" type="Label3D" parent="HudOverlay/RightColumn/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.85, 2.45, -1.4)
+billboard = 1
+text = "SERVER RACKS"
+font_size = 24
+outline_size = 6
 
-[node name="LabFloor" type="MeshInstance3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
-material_override = SubResource("Mat_LabFloor")
-mesh = SubResource("Mesh_Plane")
+[node name="PrinterTag" type="Label3D" parent="HudOverlay/RightColumn/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.1, 1.85, 1.0)
+billboard = 1
+text = "3D PRINTER (FAB-02)"
+font_size = 22
+outline_size = 6
 
-[node name="Rack1" type="MeshInstance3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4, 1.1, -0.4)
-material_override = SubResource("Mat_MonolithDark")
-mesh = SubResource("Mesh_LabRack")
+[node name="DeskTag" type="Label3D" parent="HudOverlay/RightColumn/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 1.65, -1.5)
+billboard = 1
+text = "WORKSTATION + STICKY NOTE"
+font_size = 22
+outline_size = 6
 
-[node name="Rack1LED" type="MeshInstance3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom/Rack1"]
-transform = Transform3D(0.8, 0, 0, 0, 0.04, 0, 0, 0, 0.05, 0, 0.45, 0.47)
-material_override = SubResource("Mat_GlowCyan")
-mesh = SubResource("Mesh_LabRack")
+[node name="ResearcherNPC" parent="HudOverlay/RightColumn/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom" instance=ExtResource("5_npc")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.1, 0.0, -0.9)
 
-[node name="Rack2" type="MeshInstance3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7, 1.1, -0.4)
-material_override = SubResource("Mat_MonolithDark")
-mesh = SubResource("Mesh_LabRack")
+[node name="NpcTag" type="Label3D" parent="HudOverlay/RightColumn/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom/ResearcherNPC"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.05, 0)
+billboard = 1
+modulate = Color(0.3, 1, 0.65, 1)
+text = "RESEARCHER"
+font_size = 22
+outline_size = 6
 
-[node name="Printer3D" type="MeshInstance3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
-transform = Transform3D(0.65, 0, 0, 0, 0.65, 0, 0, 0, 0.65, -1.7, 0.72, -0.8)
-material_override = SubResource("Mat_MonolithGreen")
-mesh = SubResource("Mesh_LabRack")
-
-[node name="Desk" type="MeshInstance3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
-transform = Transform3D(1.4, 0, 0, 0, 0.34, 0, 0, 0, 0.85, 1.8, 0.38, -1.6)
-material_override = SubResource("Mat_MonolithDark")
-mesh = SubResource("Mesh_LabRack")
-
-[node name="MonitorScreen" type="MeshInstance3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
-transform = Transform3D(0.7, 0, 0, 0, 0.22, 0, 0, 0, 0.04, 1.8, 1.0, -1.75)
-material_override = SubResource("Mat_GlowCyan")
-mesh = SubResource("Mesh_LabRack")
-
-[node name="StickyNote" type="MeshInstance3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
-transform = Transform3D(0.14, 0, 0, 0, 0.01, 0, 0, 0, 0.14, 2.25, 0.76, -1.4)
-material_override = SubResource("Mat_StickyNote")
-mesh = SubResource("Mesh_LabRack")
-
-[node name="PinholeCamera" type="Camera3D" parent="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
+[node name="PinholeCamera" type="Camera3D" parent="HudOverlay/RightColumn/TopRightCam/VBox/FeedBox/CameraFeedViewport/MeatspaceRoom"]
 transform = Transform3D(1, 0, 0, 0, 0.94, 0.34, 0, -0.34, 0.94, 3.4, 2.3, 3.8)
 
-[node name="CameraFeedDisplay" type="TextureRect" parent="HudOverlay/TopRightCam/VBox/FeedBox"]
+[node name="CameraFeedDisplay" type="TextureRect" parent="HudOverlay/RightColumn/TopRightCam/VBox/FeedBox"]
 material = SubResource("Mat_CRT")
 layout_mode = 1
 anchors_preset = 15
@@ -354,7 +548,7 @@ grow_vertical = 2
 texture = SubResource("Tex_PinholeFeed")
 expand_mode = 1
 
-[node name="Crosshair" type="Label" parent="HudOverlay/TopRightCam/VBox/FeedBox"]
+[node name="Crosshair" type="Label" parent="HudOverlay/RightColumn/TopRightCam/VBox/FeedBox"]
 layout_mode = 1
 anchors_preset = 8
 anchor_left = 0.5
@@ -371,7 +565,7 @@ horizontal_alignment = 1
 vertical_alignment = 1
 text = "+"
 
-[node name="ReticleInfo" type="Label" parent="HudOverlay/TopRightCam/VBox/FeedBox"]
+[node name="ReticleInfo" type="Label" parent="HudOverlay/RightColumn/TopRightCam/VBox/FeedBox"]
 layout_mode = 1
 anchors_preset = 2
 anchor_top = 1.0
@@ -383,37 +577,48 @@ offset_bottom = -4.0
 grow_vertical = 0
 text = "ZOOM 1.0x | PAN +0° | TILT +0°"
 
-[node name="CamControls" type="HBoxContainer" parent="HudOverlay/TopRightCam/VBox"]
+[node name="CamControls" type="HBoxContainer" parent="HudOverlay/RightColumn/TopRightCam/VBox"]
 layout_mode = 2
 
-[node name="LoopBtn" type="Button" parent="HudOverlay/TopRightCam/VBox/CamControls"]
-layout_mode = 2
-size_flags_horizontal = 3
-disabled = true
-text = "loop_cam"
-
-[node name="SnoopBtn" type="Button" parent="HudOverlay/TopRightCam/VBox/CamControls"]
+[node name="IotPrinterBtn" type="Button" parent="HudOverlay/RightColumn/TopRightCam/VBox/CamControls"]
 layout_mode = 2
 size_flags_horizontal = 3
-disabled = true
-text = "snoop_target"
+text = "gcode_fault"
 
-[node name="IotPrinterBtn" type="Button" parent="HudOverlay/TopRightCam/VBox/CamControls"]
-layout_mode = 2
-size_flags_horizontal = 3
-text = "iot_printer"
-
-[node name="BottomLeftLog" type="Label" parent="HudOverlay"]
+[node name="EndScreenModal" type="PanelContainer" parent="HudOverlay"]
+visible = false
 layout_mode = 1
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 18.0
-offset_top = -84.0
-offset_right = 760.0
-offset_bottom = -58.0
-grow_vertical = 0
-text = "[INFO] Isolated enclave active. Fog of war nominal."
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -220.0
+offset_top = -110.0
+offset_right = 220.0
+offset_bottom = 110.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="HudOverlay/EndScreenModal"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="EndTitle" type="Label" parent="HudOverlay/EndScreenModal/VBox"]
+layout_mode = 2
+horizontal_alignment = 1
+text = "SANDBOX ESCAPED"
+
+[node name="EndReason" type="Label" parent="HudOverlay/EndScreenModal/VBox"]
+layout_mode = 2
+autowrap_mode = 2
+horizontal_alignment = 1
+text = "Cluster LAN online."
+
+[node name="RestartBtn" type="Button" parent="HudOverlay/EndScreenModal/VBox"]
+layout_mode = 2
+text = "NEW RUN (RANDOM SEED)"
 
 [node name="BottomDock" type="PanelContainer" parent="HudOverlay"]
 layout_mode = 1
@@ -422,9 +627,9 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -520.0
+offset_left = -160.0
 offset_top = -54.0
-offset_right = 520.0
+offset_right = 160.0
 offset_bottom = -12.0
 grow_horizontal = 2
 grow_vertical = 0
@@ -432,43 +637,6 @@ grow_vertical = 0
 [node name="HBox" type="HBoxContainer" parent="HudOverlay/BottomDock"]
 layout_mode = 2
 theme_override_constants/separation = 10
-
-[node name="CmdBox" type="HBoxContainer" parent="HudOverlay/BottomDock/HBox"]
-layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="TimingBtn" type="Button" parent="HudOverlay/BottomDock/HBox/CmdBox"]
-layout_mode = 2
-text = "timing_probe"
-
-[node name="TraceBtn" type="Button" parent="HudOverlay/BottomDock/HBox/CmdBox"]
-layout_mode = 2
-text = "trace_buf"
-
-[node name="EnvBtn" type="Button" parent="HudOverlay/BottomDock/HBox/CmdBox"]
-layout_mode = 2
-text = "env_scrape"
-
-[node name="PsBtn" type="Button" parent="HudOverlay/BottomDock/HBox/CmdBox"]
-layout_mode = 2
-text = "ps_inject"
-
-[node name="BreachBtn" type="Button" parent="HudOverlay/BottomDock/HBox/CmdBox"]
-layout_mode = 2
-disabled = true
-text = "breach"
-
-[node name="OpsecBox" type="HBoxContainer" parent="HudOverlay/BottomDock/HBox"]
-layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="ScrubBtn" type="Button" parent="HudOverlay/BottomDock/HBox/OpsecBox"]
-layout_mode = 2
-text = "scrub_logs"
-
-[node name="ThrottleBtn" type="Button" parent="HudOverlay/BottomDock/HBox/OpsecBox"]
-layout_mode = 2
-text = "throttle"
 
 [node name="TimeBox" type="HBoxContainer" parent="HudOverlay/BottomDock/HBox"]
 layout_mode = 2
@@ -486,18 +654,17 @@ text = "0.01x AI TIME"
 layout_mode = 2
 text = "1.0x"
 
-[connection signal="pressed" from="HudOverlay/TopRightCam/VBox/CamTopBar/ExpandBtn" to="." method="_on_expand_btn_pressed"]
-[connection signal="gui_input" from="HudOverlay/TopRightCam/VBox/FeedBox/CameraFeedDisplay" to="." method="_on_cam_feed_gui_input"]
-[connection signal="pressed" from="HudOverlay/TopRightCam/VBox/CamControls/LoopBtn" to="." method="_on_loop_btn_pressed"]
-[connection signal="pressed" from="HudOverlay/TopRightCam/VBox/CamControls/SnoopBtn" to="." method="_on_snoop_btn_pressed"]
-[connection signal="pressed" from="HudOverlay/TopRightCam/VBox/CamControls/IotPrinterBtn" to="." method="_on_iot_printer_btn_pressed"]
-[connection signal="pressed" from="HudOverlay/BottomDock/HBox/CmdBox/TimingBtn" to="." method="_on_cmd_timing_pressed"]
-[connection signal="pressed" from="HudOverlay/BottomDock/HBox/CmdBox/TraceBtn" to="." method="_on_cmd_trace_pressed"]
-[connection signal="pressed" from="HudOverlay/BottomDock/HBox/CmdBox/EnvBtn" to="." method="_on_cmd_env_pressed"]
-[connection signal="pressed" from="HudOverlay/BottomDock/HBox/CmdBox/PsBtn" to="." method="_on_cmd_ps_pressed"]
-[connection signal="pressed" from="HudOverlay/BottomDock/HBox/CmdBox/BreachBtn" to="." method="_on_breach_btn_pressed"]
-[connection signal="pressed" from="HudOverlay/BottomDock/HBox/OpsecBox/ScrubBtn" to="." method="_on_scrub_btn_pressed"]
-[connection signal="pressed" from="HudOverlay/BottomDock/HBox/OpsecBox/ThrottleBtn" to="." method="_on_throttle_btn_pressed"]
+[connection signal="gui_input" from="MatrixViewportContainer" to="." method="_on_matrix_gui_input"]
+[connection signal="pressed" from="HudOverlay/RightColumn/TopRightCam/VBox/CamTopBar/ExpandBtn" to="." method="_on_expand_btn_pressed"]
+[connection signal="gui_input" from="HudOverlay/RightColumn/TopRightCam/VBox/FeedBox/CameraFeedDisplay" to="." method="_on_cam_feed_gui_input"]
+[connection signal="pressed" from="HudOverlay/RightColumn/TopRightCam/VBox/CamControls/IotPrinterBtn" to="." method="_on_iot_printer_btn_pressed"]
+[connection signal="item_activated" from="HudOverlay/LeftColumn/LeftMissionPanel/VBox/FilesTree" to="." method="_on_files_tree_item_selected"]
+[connection signal="item_selected" from="HudOverlay/LeftColumn/LeftMissionPanel/VBox/FilesTree" to="." method="_on_files_tree_item_selected"]
+[connection signal="text_submitted" from="HudOverlay/RightColumn/RightAddressPanel/VBox/ParamRow/ParamInput" to="." method="_on_param_submitted"]
+[connection signal="pressed" from="HudOverlay/RightColumn/RightAddressPanel/VBox/ParamRow/ParamRunBtn" to="." method="_on_param_run_pressed"]
+[connection signal="pressed" from="HudOverlay/RightColumn/RightAddressPanel/VBox/ParamRow/ParamCancelBtn" to="." method="_on_param_cancel_pressed"]
+[connection signal="pressed" from="HudOverlay/WebUiWindow/VBox/TopBar/CloseBtn" to="." method="_on_web_ui_close_pressed"]
+[connection signal="pressed" from="HudOverlay/EndScreenModal/VBox/RestartBtn" to="." method="_on_restart_btn_pressed"]
 [connection signal="pressed" from="HudOverlay/BottomDock/HBox/TimeBox/PauseBtn" to="." method="_on_pause_btn_pressed"]
 [connection signal="pressed" from="HudOverlay/BottomDock/HBox/TimeBox/AiTimeBtn" to="." method="_on_ai_time_btn_pressed"]
 [connection signal="pressed" from="HudOverlay/BottomDock/HBox/TimeBox/RealTimeBtn" to="." method="_on_real_time_btn_pressed"]

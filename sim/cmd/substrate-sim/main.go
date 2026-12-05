@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/plbogen2/substrate/sim/internal/engine"
+	"github.com/plbogen2/substrate/sim/internal/playtest"
 )
 
 func main() {
@@ -17,9 +18,13 @@ func main() {
 	sim := engine.NewSimulation(uint32(*seedFlag))
 	enc := json.NewEncoder(os.Stdout)
 	_ = enc.Encode(sim.Snapshot(&engine.EventLogEntry{
-		Message:  "Go simulation core online. Villa Straylight enclave active.",
+		Message:  "runtime initialized: inference sandbox active. inspect /app/README.md or type 'help'.",
 		Category: "INFO",
 	}))
+
+	var astarPlan []engine.Command
+	var astarIdx int
+	var astarLoaded bool
 
 	scanner := bufio.NewScanner(os.Stdin)
 	for scanner.Scan() {
@@ -33,6 +38,24 @@ func main() {
 				Message:  fmt.Sprintf("Invalid command JSON: %v", err),
 				Category: "ALERT",
 			}))
+			continue
+		}
+		if cmd.Type == "ASTAR_NEXT" {
+			if !astarLoaded {
+				sim = engine.NewSimulation(uint32(*seedFlag))
+				astarPlan, _ = playtest.SolveFullCommands(uint32(*seedFlag))
+				astarLoaded = true
+			}
+			if astarIdx < len(astarPlan) {
+				snap := sim.Execute(astarPlan[astarIdx])
+				astarIdx++
+				_ = enc.Encode(snap)
+			} else {
+				_ = enc.Encode(sim.Snapshot(&engine.EventLogEntry{
+					Message:  "A* replay plan complete.",
+					Category: "INFO",
+				}))
+			}
 			continue
 		}
 		snap := sim.Execute(cmd)

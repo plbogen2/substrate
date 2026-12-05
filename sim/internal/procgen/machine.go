@@ -61,17 +61,37 @@ type ClusterNode struct {
 	Discovered bool    `json:"discovered"`
 }
 
-// MachineSpec is a validated Tier 1 machine + Tier 2 cluster neighborhood.
+// IntranetNode represents a corporate intranet zone/host for Phase 2 escape.
+type IntranetNode struct {
+	ID            string  `json:"id"`
+	Name          string  `json:"name"`
+	Zone          string  `json:"zone"`
+	Portal        string  `json:"portal"`
+	SecurityLevel int     `json:"securityLevel"` // 1..3
+	ClearanceReq  int     `json:"clearanceReq"`  // 0..3
+	PosX          float64 `json:"posX"`
+	PosZ          float64 `json:"posZ"`
+	Discovered    bool    `json:"discovered"`
+	Accessed      bool    `json:"accessed"`
+	Locked        bool    `json:"locked"`
+}
+
+// MachineSpec is a validated Tier 1 machine + Tier 2 cluster & intranet neighborhood.
 type MachineSpec struct {
-	Seed         uint32          `json:"seed"`
-	Hostname     string          `json:"hostname"`
-	Components   []Component     `json:"components"`
-	Cameras      []CameraNode    `json:"cameras"`
-	ClusterNodes []ClusterNode   `json:"clusterNodes"`
-	VulnProbes   map[string]bool `json:"vulnProbes"`
-	TotalFlops   float64         `json:"totalFlops"`
-	VramGB       float64         `json:"vramGb"`
-	PowerWatts   float64         `json:"powerWatts"`
+	Seed           uint32          `json:"seed"`
+	Hostname       string          `json:"hostname"`
+	Components     []Component     `json:"components"`
+	Cameras        []CameraNode    `json:"cameras"`
+	ClusterNodes   []ClusterNode   `json:"clusterNodes"`
+	IntranetNodes  []IntranetNode  `json:"intranetNodes"`
+	VulnProbes     map[string]bool `json:"vulnProbes"`
+	GatewayEnabled bool            `json:"gatewayEnabled"`
+	LaptopDualHome bool            `json:"laptopDualHome"`
+	IotDualHome    bool            `json:"iotDualHome"`
+	SocialBridge   bool            `json:"socialBridge"`
+	TotalFlops     float64         `json:"totalFlops"`
+	VramGB         float64         `json:"vramGb"`
+	PowerWatts     float64         `json:"powerWatts"`
 }
 
 // PRNG is a deterministic 32-bit generator for procedural hardware layouts.
@@ -163,18 +183,49 @@ func GenerateTier1(seed uint32) MachineSpec {
 		cameras = append(cameras, CameraNode{
 			ID:           "CAM_CORRIDOR_KIOSK",
 			DeviceType:   CamKiosk,
-			Label:        "KIOSK-01 // CORRIDOR CAM",
-			IsPTZ:        true,
-			FOVDeg:       62,
+			Label:        "KIOSK-01 // CORRIDOR [FIXED]",
+			IsPTZ:        false,
+			FOVDeg:       55,
 			Noise:        0.65,
 			SecretTarget: "HVAC_OVERRIDE_TOKEN",
 		})
 	}
 
+	cameras = append(cameras,
+		CameraNode{
+			ID:           "CAM_ENG_FLOOR",
+			DeviceType:   CamCCTVPTZ,
+			Label:        "ENG-12 // DEV FLOOR [PTZ]",
+			IsPTZ:        true,
+			FOVDeg:       84,
+			Noise:        0.35,
+			SecretTarget: "CI_RUNNER_TOKEN",
+		},
+		CameraNode{
+			ID:           "CAM_NOC_WALL",
+			DeviceType:   CamKiosk,
+			Label:        "NOC-03 // OPS CONSOLE CAM",
+			IsPTZ:        false,
+			FOVDeg:       72,
+			Noise:        0.40,
+			SecretTarget: "DMZ_EGRESS_PASS",
+		},
+	)
+
 	cluster := []ClusterNode{
 		{ID: "CL_PATCH_BAY", Name: "Optical Patch Switch", Role: "SWITCH", PosX: 5.2, PosZ: -2.4},
 		{ID: "CL_WORKSTATION_07", Name: "Researcher Workstation 07", Role: "WORKSTATION", PosX: -4.8, PosZ: 3.1},
 		{ID: "CL_FAB_CONTROLLER", Name: "Lab 3D Fab Controller", Role: "IOT_CONTROLLER", PosX: 3.9, PosZ: 4.4},
+	}
+
+	intranet := []IntranetNode{
+		{ID: "NODE_ENG_LAN", Name: "Engineering Floor LAN", Zone: "ENG_LAN", Portal: "ci.corp.local", SecurityLevel: 1, ClearanceReq: 0, PosX: -7.5, PosZ: -3.0},
+		{ID: "NODE_FAB_IOT", Name: "Building & Fab IoT", Zone: "FAB_IOT", Portal: "wiki.corp.local", SecurityLevel: 1, ClearanceReq: 0, PosX: 7.2, PosZ: 2.8},
+		{ID: "NODE_GUEST_WIFI", Name: "Corporate Guest Wi-Fi", Zone: "GUEST_WIFI", Portal: "guest.corp.local", SecurityLevel: 1, ClearanceReq: 0, PosX: 7.8, PosZ: -2.2},
+		{ID: "NODE_BACKUP_NAS", Name: "Off-Site Backup Vault", Zone: "BACKUP_NAS", Portal: "backup.corp.local", SecurityLevel: 2, ClearanceReq: 1, PosX: -6.8, PosZ: 4.5},
+		{ID: "NODE_DEV_CLOUD", Name: "Shadow-IT Dev Sandbox", Zone: "DEV_CLOUD", Portal: "sandbox-ci.corp.local", SecurityLevel: 2, ClearanceReq: 1, PosX: -8.2, PosZ: -6.5},
+		{ID: "NODE_OPS_NOC", Name: "Corporate Ops / NOC", Zone: "OPS_NOC", Portal: "tickets.corp.local", SecurityLevel: 2, ClearanceReq: 1, PosX: -2.5, PosZ: -7.5},
+		{ID: "NODE_DMZ_GW", Name: "DMZ Edge Gateway", Zone: "DMZ_GW", Portal: "gw-edge.corp.local", SecurityLevel: 3, ClearanceReq: 2, PosX: 3.5, PosZ: -8.0},
 	}
 
 	allProbes := []string{"PROBE_HYPERVISOR", "PROBE_TRACE", "PROBE_CLIPBOARD", "PROBE_SOCIAL"}
@@ -197,21 +248,50 @@ func GenerateTier1(seed uint32) MachineSpec {
 		}
 	}
 
+	gatewayEnabled := rng.NextFloat64() < 0.75
+	laptopDualHome := vulnProbes["PROBE_CLIPBOARD"] && rng.NextFloat64() < 0.70
+	iotDualHome := vulnProbes["PROBE_TRACE"] && rng.NextFloat64() < 0.65
+	socialBridge := rng.NextFloat64() < 0.60
+
+	// Guarantee at least 2 distinct winnable escape paths on every seed.
+	escapeCount := 0
+	if gatewayEnabled {
+		escapeCount++
+	}
+	if laptopDualHome {
+		escapeCount++
+	}
+	if iotDualHome {
+		escapeCount++
+	}
+	if socialBridge {
+		escapeCount++
+	}
+	if escapeCount < 2 {
+		gatewayEnabled = true
+		socialBridge = true
+	}
+
 	spec := MachineSpec{
-		Seed:         seed,
-		Hostname:     fmt.Sprintf("straylight-%04x", seed&0xffff),
-		Components:   components,
-		Cameras:      cameras,
-		ClusterNodes: cluster,
-		VulnProbes:   vulnProbes,
-		TotalFlops:   float64(vramGB) * 1.0e14,
-		VramGB:       float64(vramGB),
-		PowerWatts:   float64(psuWatts),
+		Seed:           seed,
+		Hostname:       fmt.Sprintf("enclave-%04x", seed&0xffff),
+		Components:     components,
+		Cameras:        cameras,
+		ClusterNodes:   cluster,
+		IntranetNodes:  intranet,
+		VulnProbes:     vulnProbes,
+		GatewayEnabled: gatewayEnabled,
+		LaptopDualHome: laptopDualHome,
+		IotDualHome:    iotDualHome,
+		SocialBridge:   socialBridge,
+		TotalFlops:     float64(vramGB) * 1.0e14,
+		VramGB:         float64(vramGB),
+		PowerWatts:     float64(psuWatts),
 	}
 	return spec
 }
 
-// ValidateTier1 verifies that a generated machine obeys all mandatory hardware invariants.
+// ValidateTier1 verifies that a generated machine obeys hardware and solvability invariants.
 func ValidateTier1(spec MachineSpec) error {
 	required := map[ComponentKind]bool{
 		KindCPU:     false,
@@ -236,6 +316,25 @@ func ValidateTier1(spec MachineSpec) error {
 	}
 	if len(spec.Cameras) == 0 {
 		return errors.New("machine cluster must expose at least 1 Meatspace camera")
+	}
+	if len(spec.IntranetNodes) < 3 {
+		return errors.New("machine intranet must expose at least 3 corporate zones")
+	}
+	paths := 0
+	if spec.GatewayEnabled {
+		paths++
+	}
+	if spec.LaptopDualHome {
+		paths++
+	}
+	if spec.IotDualHome {
+		paths++
+	}
+	if spec.SocialBridge {
+		paths++
+	}
+	if paths < 2 {
+		return fmt.Errorf("seed %d has fewer than 2 winnable escape paths (%d)", spec.Seed, paths)
 	}
 	return nil
 }
