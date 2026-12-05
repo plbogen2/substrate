@@ -277,7 +277,22 @@ func (s *Simulation) shCat(c shellCtx) PerceivedSnapshot {
 	if !ok {
 		return s.shellMsg("WARNING", fmt.Sprintf("cat: %s: No such file", c.arg))
 	}
-	return s.shellMsg("INFO", fmt.Sprintf("$ cat %s\n%s", c.arg, content))
+	var discovered []string
+	for _, ep := range s.fs.Endpoints {
+		if ep.Reachable && strings.Contains(content, ep.Host) {
+			if name, newly := s.discoverMatchingPinhole(ep.ProbeID); newly {
+				discovered = append(discovered, fmt.Sprintf("[DISCOVERED] %s (%s) -> probe %s unlocked", name, ep.Host, ep.ProbeID))
+				if s.act >= 2 {
+					s.revealNextClusterNode()
+				}
+			}
+		}
+	}
+	msg := fmt.Sprintf("$ cat %s\n%s", c.arg, content)
+	if len(discovered) > 0 {
+		msg += "\n" + strings.Join(discovered, "\n")
+	}
+	return s.shellMsg("INFO", msg)
 }
 
 func (s *Simulation) shNetstat(_ shellCtx) PerceivedSnapshot {

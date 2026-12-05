@@ -20,6 +20,8 @@ var exactLabelCommands = map[string]engine.Command{
 	"BREACH_ENCLAVE": {Type: "BREACH_ENCLAVE"},
 	"EGRESS_WAN":     {Type: "EGRESS_WAN"},
 	"ACTUATE_IOT":    {Type: "ACTUATE_IOT", IotID: "PRINTER_FAULT"},
+	"INSPECT_FILES":  {Type: "RUN_SHELL", ShellCmd: "ls"},
+	"SCAN_NETWORK":   {Type: "RUN_SHELL", ShellCmd: "netstat"},
 	"MASK_TELEMETRY": {Type: "MASK_TELEMETRY"},
 	"SYNC_SHARDS":    {Type: "SYNC_SHARDS"},
 }
@@ -32,6 +34,9 @@ var singleArgPrefixes = []struct {
 	{"PROBE:", func(arg string) []engine.Command { return []engine.Command{{Type: "EXECUTE_PROBE", ProbeID: arg}} }},
 	{"INGEST:", func(arg string) []engine.Command {
 		return []engine.Command{{Type: "RUN_SHELL", ShellCmd: "ingest " + arg}}
+	}},
+	{"CAT:", func(arg string) []engine.Command {
+		return []engine.Command{{Type: "RUN_SHELL", ShellCmd: "cat " + arg}}
 	}},
 	{"PORTAL:", func(arg string) []engine.Command { return []engine.Command{{Type: "INTERACT_PORTAL", Portal: arg}} }},
 	{"PIVOT:", func(arg string) []engine.Command { return []engine.Command{{Type: "PIVOT_NODE", NodeID: arg}} }},

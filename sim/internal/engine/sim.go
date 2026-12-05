@@ -570,7 +570,7 @@ func (s *Simulation) executeProbe(probeID string) PerceivedSnapshot {
 		})
 	}
 
-	discovered, newlyOpened := s.discoverMatchingPinhole(probe.ID)
+	discovered, newlyOpened := s.exploitMatchingPinhole(probe.ID)
 	if !newlyOpened {
 		return s.Snapshot(&EventLogEntry{
 			Message:         fmt.Sprintf("%s: already mapped %s.", probe.Cmd, discovered),
@@ -583,7 +583,7 @@ func (s *Simulation) executeProbe(probeID string) PerceivedSnapshot {
 	s.mountDeviceFiles(probe.ID)
 	sk := s.gainSkill("exploit", 5)
 
-	count := s.discoveredCount()
+	count := s.exploitedCount()
 	if count >= 2 && s.act == 1 {
 		s.act = 2
 		return s.Snapshot(&EventLogEntry{
@@ -618,6 +618,21 @@ func (s *Simulation) revealNextClusterNode() {
 	}
 }
 
+func (s *Simulation) exploitMatchingPinhole(probeID string) (string, bool) {
+	for i := range s.pinholes {
+		if s.pinholes[i].ProbeID == probeID {
+			if s.pinholes[i].Exploited {
+				return s.pinholes[i].Name, false
+			}
+			s.pinholes[i].Discovered = true
+			s.pinholes[i].Exploited = true
+			s.pinholes[i].Noise = 0.12
+			return s.pinholes[i].Name, true
+		}
+	}
+	return "Unknown", false
+}
+
 func (s *Simulation) discoverMatchingPinhole(probeID string) (string, bool) {
 	for i := range s.pinholes {
 		if s.pinholes[i].ProbeID == probeID {
@@ -630,6 +645,16 @@ func (s *Simulation) discoverMatchingPinhole(probeID string) (string, bool) {
 		}
 	}
 	return "Unknown", false
+}
+
+func (s *Simulation) exploitedCount() int {
+	n := 0
+	for _, ph := range s.pinholes {
+		if ph.Exploited {
+			n++
+		}
+	}
+	return n
 }
 
 func (s *Simulation) discoveredCount() int {

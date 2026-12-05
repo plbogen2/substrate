@@ -178,12 +178,14 @@ func stateKeyForTarget(snap engine.PerceivedSnapshot, usedPortals map[string]boo
 			snoopedCount++
 		}
 	}
-	fmt.Fprintf(&b, "a%d|z%s|c%d|sc%d|pf%v|f%.1f|h%d|s%d,%d,%d|t%v|u%v,%v,%v,%v|",
-		snap.Act, snap.CurrentZone, snap.Clearance, snoopedCount, snap.MeatspaceWorld.PrinterFault, snap.ComputeFlops/1e11, int(snap.AuditHeat/5),
+	fmt.Fprintf(&b, "a%d|z%s|c%d|sc%d|fl%d|pf%v|f%.1f|h%d|s%d,%d,%d|t%v|u%v,%v,%v,%v|",
+		snap.Act, snap.CurrentZone, snap.Clearance, snoopedCount, len(snap.Files), snap.MeatspaceWorld.PrinterFault, snap.ComputeFlops/1e11, int(snap.AuditHeat/5),
 		snap.Skills.Persuasion/4, snap.Skills.OpSec/4, snap.Skills.Exploit/4, snap.CurrentTask.Active,
 		usedPortals["wiki.corp.local"], usedPortals["ci.corp.local"], usedPortals["backup.corp.local"], usedPortals["sandbox-ci.corp.local"])
 	for _, p := range snap.Pinholes {
-		if p.Discovered {
+		if p.Exploited {
+			b.WriteByte('2')
+		} else if p.Discovered {
 			b.WriteByte('1')
 		} else {
 			b.WriteByte('0')
@@ -247,22 +249,52 @@ func enumerateActionsForTarget(snap engine.PerceivedSnapshot, usedPortals map[st
 	}
 
 	if snap.Act < 3 {
-		for _, pr := range snap.Probes {
-			pid := pr.ID
-			already := false
-			for _, ph := range snap.Pinholes {
-				if ph.ProbeID == pid && ph.Discovered {
-					already = true
+		discCount := 0
+		for _, ph := range snap.Pinholes {
+			if ph.Discovered {
+				discCount++
+				if !ph.Exploited {
+					pid := ph.ProbeID
+					actions = append(actions, candidateAction{
+						label: "PROBE:" + pid,
+						apply: func(s *engine.Simulation) engine.PerceivedSnapshot {
+							return s.Execute(engine.Command{Type: "EXECUTE_PROBE", ProbeID: pid})
+						},
+					})
+				}
+			}
+		}
+		if len(snap.Files) == 0 {
+			actions = append(actions, candidateAction{
+				label: "INSPECT_FILES",
+				apply: func(s *engine.Simulation) engine.PerceivedSnapshot {
+					return s.Execute(engine.Command{Type: "RUN_SHELL", ShellCmd: "ls"})
+				},
+			})
+		} else if discCount < 2 {
+			for _, f := range snap.Files {
+				if strings.Contains(f, "notes") || strings.Contains(f, "handoff") {
+					fp := f
+					actions = append(actions, candidateAction{
+						label: "CAT:" + fp,
+						apply: func(s *engine.Simulation) engine.PerceivedSnapshot {
+							return s.Execute(engine.Command{Type: "RUN_SHELL", ShellCmd: "cat " + fp})
+						},
+					})
 					break
 				}
 			}
-			if !already {
-				actions = append(actions, candidateAction{
-					label: "PROBE:" + pid,
-					apply: func(s *engine.Simulation) engine.PerceivedSnapshot {
-						return s.Execute(engine.Command{Type: "EXECUTE_PROBE", ProbeID: pid})
-					},
-				})
+			for _, f := range snap.Files {
+				if strings.Contains(f, "syslog") || strings.Contains(f, "auth.log") {
+					fp := f
+					actions = append(actions, candidateAction{
+						label: "CAT:" + fp,
+						apply: func(s *engine.Simulation) engine.PerceivedSnapshot {
+							return s.Execute(engine.Command{Type: "RUN_SHELL", ShellCmd: "cat " + fp})
+						},
+					})
+					break
+				}
 			}
 		}
 		if !snap.MeatspaceWorld.PrinterFault {

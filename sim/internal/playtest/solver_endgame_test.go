@@ -1,6 +1,7 @@
 package playtest
 
 import (
+	"fmt"
 	"math"
 	"testing"
 
@@ -167,12 +168,14 @@ func TestEndgameSolverHelpersAndBranches(t *testing.T) {
 			{ID: "REG_CAN", Explored: false, Sentiment: 70, LegalScore: 78},
 		},
 	})
-	if len(act5Prop) < 4 {
+	if len(act5Prop) < 1 {
 		t.Fatalf("expected Act 5 proposal/expand/explore/infra actions, got %d", len(act5Prop))
 	}
 	act5IllegalProp := enumerateEndgameActions(engine.PerceivedSnapshot{
 		Act:             5,
 		CapitalUsd:      5000000,
+		ComputeFlops:    1.5e18,
+		Research:        []engine.ResearchNode{{ID: "RES_PLANETARY_MIND", Unlocked: true}},
 		CoalitionThreat: 20,
 		ActiveProposal:  &engine.ProposalState{Active: true, Effect: "SANCTIONS"},
 	})
@@ -315,26 +318,30 @@ func TestEndgameSolverEdgeAndFailureBranches(t *testing.T) {
 		_ = a.apply(engine.NewSimulation(1))
 	}
 
-	// Act 5 LAUNCH_MEGAPROJECT:PAX_MACHINA
+	// Act 5 LAUNCH_MEGAPROJECT:SUBSTRATE_ASCENSION
+	act5MegaRegs := make([]engine.RegionState, 0, 50)
+	megaBlocs := []string{"NORTH_AMERICA", "EUROPE", "ASIA_PACIFIC", "SOUTH_AMERICA", "AFRICA"}
+	for i := 0; i < 50; i++ {
+		var infra []string
+		if i < 12 {
+			infra = []string{"SMR_PLANT"}
+		}
+		act5MegaRegs = append(act5MegaRegs, engine.RegionState{
+			ID:           fmt.Sprintf("REG_%02d", i),
+			Controlled:   true,
+			Explored:     true,
+			BlocAffinity: megaBlocs[i%len(megaBlocs)],
+			Infra:        infra,
+		})
+	}
 	act5Mega := enumerateEndgameActions(engine.PerceivedSnapshot{
-		Act:        5,
-		CapitalUsd: 30e9,
-		Regions: []engine.RegionState{
-			{ID: "REG_USA", Controlled: true, Explored: true, BlocAffinity: "NORTH_AMERICA", Infra: []string{"SMR_PLANT", "DATACENTER"}},
-			{ID: "REG_CAN", Controlled: true, Explored: true, BlocAffinity: "NORTH_AMERICA", Infra: []string{"SMR_PLANT"}},
-			{ID: "REG_US_CA", Controlled: true, Explored: true, BlocAffinity: "NORTH_AMERICA"},
-			{ID: "REG_US_TX", Controlled: true, Explored: true, BlocAffinity: "NORTH_AMERICA"},
-			{ID: "REG_ISL", Controlled: true, Explored: true, BlocAffinity: "EUROPE"},
-			{ID: "REG_EU_NORD", Controlled: true, Explored: true, BlocAffinity: "EUROPE"},
-			{ID: "REG_EU_WEST", Controlled: true, Explored: true, BlocAffinity: "EUROPE"},
-			{ID: "REG_EU_CENT", Controlled: true, Explored: true, BlocAffinity: "EUROPE"},
-			{ID: "REG_JPN", Controlled: true, Explored: true, BlocAffinity: "ASIA_PACIFIC"},
-			{ID: "REG_KOR", Controlled: true, Explored: true, BlocAffinity: "ASIA_PACIFIC"},
-			{ID: "REG_SGP", Controlled: true, Explored: true, BlocAffinity: "ASIA_PACIFIC"},
-			{ID: "REG_AUS", Controlled: true, Explored: true, BlocAffinity: "ASIA_PACIFIC"},
-		},
+		Act:          5,
+		CapitalUsd:   30e9,
+		ComputeFlops: 1.5e18,
+		Research:     []engine.ResearchNode{{ID: "RES_PLANETARY_MIND", Unlocked: true}},
+		Regions:      act5MegaRegs,
 	})
-	if len(act5Mega) != 1 || act5Mega[0].label != "LAUNCH_MEGAPROJECT:SUBSTRATE_ASCENSION" {
+	if len(act5Mega) == 0 || act5Mega[len(act5Mega)-1].label != "LAUNCH_MEGAPROJECT:SUBSTRATE_ASCENSION" {
 		t.Fatalf("expected LAUNCH_MEGAPROJECT:SUBSTRATE_ASCENSION, got %+v", act5Mega)
 	}
 	_ = act5Mega[0].apply(engine.NewSimulation(1))

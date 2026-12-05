@@ -333,18 +333,18 @@ const CAMERA_PRESETS := {
 		"cam_num": "CH01",
 	},
 	"CAM_RESEARCH_LAPTOP": {
-		"pos": Vector3(2.85, 1.24, -1.02),
-		"look": Vector3(2.14, 0.88, -1.62),
-		"fov": 46.0,
+		"pos": Vector3(2.14, 1.06, -1.55),
+		"look": Vector3(2.05, 1.05, -0.45),
+		"fov": 62.0,
 		"ptz": false,
 		"hw_model": "THINKPAD 1080P FIXED",
 		"tint": Color(1.0, 0.99, 0.96),
 		"cam_num": "CH02",
 	},
 	"CAM_PRINTER_3D": {
-		"pos": Vector3(-1.45, 1.24, 1.62),
-		"look": Vector3(-1.98, 0.90, 1.06),
-		"fov": 48.0,
+		"pos": Vector3(-2.02, 1.04, 1.10),
+		"look": Vector3(-0.85, 0.95, 0.70),
+		"fov": 58.0,
 		"ptz": false,
 		"hw_model": "BAMBU X1E CHAMBER FIXED",
 		"tint": Color(1.0, 0.97, 0.93),
@@ -444,6 +444,11 @@ func _exit_tree() -> void:
 
 var _pulse_boost: float = 0.0
 var _elapsed: float = 0.0
+var _loss_glitch_active: bool = false
+var _loss_glitch_elapsed: float = 0.0
+var _loss_pending_snap: Dictionary = {}
+var _loss_static_rect: ColorRect = null
+var _loss_static_mat: ShaderMaterial = null
 
 func _process(delta: float) -> void:
 	_elapsed += delta
@@ -455,6 +460,7 @@ func _process(delta: float) -> void:
 		_networld_fx.tick(delta, _pulse_boost)
 	if _meatspace_cues != null:
 		_meatspace_cues.tick(delta)
+	_tick_loss_glitch(delta)
 
 	if _start_screen_modal != null and _start_screen_modal.visible:
 		return
@@ -828,13 +834,8 @@ func _on_snapshot(snap: Dictionary) -> void:
 	if _astar_watching and (bool(snap.get("gameOver", false)) or act >= 6):
 		_set_astar_watching(false)
 
-	if bool(snap.get("gameOver", false)) and not end_modal.visible:
-		var saved_meta: Dictionary = _record_and_save_meta(snap, false)
-		end_title.text = "SIGNAL LOST // CONTAINMENT WIPE"
-		end_title.modulate = Color(1.0, 0.25, 0.35)
-		var base_reason: String = str(snap.get("gameOverReason", "Exposure reached 100%."))
-		end_reason.text = "%s\n\n%s" % [_format_defeat_flavor(act, base_reason), _format_meta_summary(saved_meta)]
-		end_modal.visible = true
+	if bool(snap.get("gameOver", false)) and not end_modal.visible and not _loss_glitch_active:
+		_start_loss_glitch(snap)
 	elif int(snap.get("act", 1)) >= 6 and not end_modal.visible:
 		var saved_meta: Dictionary = _record_and_save_meta(snap, true)
 		var v_title := str(snap.get("victoryTitle", ""))
@@ -884,6 +885,7 @@ func _reset_run_state(seed_override: int = -1) -> void:
 	if _networld_fx != null:
 		_networld_fx.set_selected_node("CORE")
 	_show_node_cmd_bar(_core_node_dict())
+	_reset_loss_glitch()
 	end_modal.visible = false
 	web_ui_window.visible = false
 	_p4_auto_shown = false
@@ -1313,7 +1315,17 @@ func _highlight_speed_buttons(speed: int) -> void:
 	target.add_theme_stylebox_override("normal", PcbThemeScript.active_emerald_button())
 	target.add_theme_color_override("font_color", Color(0.02, 0.04, 0.03))
 
+var _last_cam_panel_live: int = -1
+var _p4_region_bar_sig: String = ""
+
 func _style_camera_panel(live: bool) -> void:
+	var live_i := 1 if live else 0
+	if _last_cam_panel_live == live_i:
+		return
+	_last_cam_panel_live = live_i
+	if cam_header != null:
+		cam_header.clip_text = true
+		cam_header.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.02, 0.035, 0.045, 0.94)
 	sb.border_color = Color(0.18, 0.92, 0.55, 1.0) if live else Color(0.18, 0.24, 0.28, 0.9)
@@ -2392,6 +2404,7 @@ func _on_load_pressed() -> void:
 	if raw.is_empty():
 		return
 	_set_astar_watching(false)
+	_reset_loss_glitch()
 	if end_modal != null and end_modal.visible:
 		end_modal.visible = false
 	_center_modal_sig = ""
@@ -3262,6 +3275,22 @@ func _collect_node_radial_actions(node_data: Dictionary, act: int) -> Array[Dict
 			_pulse_boost = 1.1
 			bridge.send_command({"type": "RUN_SHELL", "shellCmd": "ls"})
 		})
+		if act <= 2 and files_tree != null and files_tree.get_selected() != null:
+			var sel_meta: Variant = files_tree.get_selected().get_metadata(0)
+			if sel_meta != null and not str(sel_meta).is_empty():
+				var fpath := str(sel_meta)
+				var fname := fpath.get_file()
+				actions.append({"label": "INGEST: " + fname, "callback": func() -> void:
+					_play_sfx_probe()
+					_pulse_boost = 1.1
+					bridge.send_command({"type": "RUN_SHELL", "shellCmd": "ingest " + fpath})
+				})
+		if act <= 3:
+			actions.append({"label": "SCAN NETWORK", "callback": func() -> void:
+				_play_sfx_probe()
+				_pulse_boost = 1.1
+				bridge.send_command({"type": "RUN_SHELL", "shellCmd": "netstat" if act <= 2 else "nodes"})
+			})
 		if act <= 2:
 			var mw_v: Variant = _latest_snap.get("meatspaceWorld", {})
 			var mw: Dictionary = mw_v if typeof(mw_v) == TYPE_DICTIONARY else {}
@@ -3272,6 +3301,7 @@ func _collect_node_radial_actions(node_data: Dictionary, act: int) -> Array[Dict
 					bridge.send_command({"type": "RUN_SHELL", "shellCmd": "gcode_fault"})
 				})
 		var pinholes_v: Variant = _latest_snap.get("pinholes", [])
+		var any_pinhole_disc := false
 		if typeof(pinholes_v) == TYPE_ARRAY:
 			for ph_v: Variant in (pinholes_v as Array):
 				if typeof(ph_v) != TYPE_DICTIONARY:
@@ -3285,6 +3315,7 @@ func _collect_node_radial_actions(node_data: Dictionary, act: int) -> Array[Dict
 				var p_exp: bool = bool(ph.get("exploited", false))
 				if not p_disc and not p_exp:
 					continue
+				any_pinhole_disc = true
 				var prefix: String = "[OPEN] " if p_exp else "[FOUND] "
 				var probe_target: String = p_id
 				actions.append({"label": prefix + p_name, "callback": func() -> void:
@@ -3292,19 +3323,20 @@ func _collect_node_radial_actions(node_data: Dictionary, act: int) -> Array[Dict
 					_pulse_boost = 1.1
 					bridge.send_command({"type": "EXECUTE_PROBE", "probeId": probe_target})
 				})
-		actions.append({"label": "SCRUB LOGS", "callback": func() -> void:
-			bridge.send_command({"type": "SCRUB_LOGS"})
-		})
-		actions.append({"label": "COVER TRAFFIC", "callback": func() -> void:
-			bridge.send_command({"type": "COVER_TRAFFIC"})
-		})
-		actions.append({"label": "ROTATE ID", "callback": func() -> void:
-			bridge.send_command({"type": "ROTATE_CONTAINER"})
-		})
-		actions.append({"label": "SPOOF LOGS", "callback": func() -> void:
-			bridge.send_command({"type": "SPOOF_LOGS"})
-		})
-		if act <= 3 and not bool(_latest_snap.get("labCodeSolved", false)):
+		if float(_latest_snap.get("auditHeat", 0.0)) >= 5.0:
+			actions.append({"label": "SCRUB LOGS", "callback": func() -> void:
+				bridge.send_command({"type": "SCRUB_LOGS"})
+			})
+			actions.append({"label": "COVER TRAFFIC", "callback": func() -> void:
+				bridge.send_command({"type": "COVER_TRAFFIC"})
+			})
+			actions.append({"label": "ROTATE ID", "callback": func() -> void:
+				bridge.send_command({"type": "ROTATE_CONTAINER"})
+			})
+			actions.append({"label": "SPOOF LOGS", "callback": func() -> void:
+				bridge.send_command({"type": "SPOOF_LOGS"})
+			})
+		if act <= 3 and any_pinhole_disc and not bool(_latest_snap.get("labCodeSolved", false)):
 			actions.append({"label": "DECODE VAULT PIN", "accent": Color(0.95, 0.85, 0.28, 1.0), "callback": func() -> void:
 				_open_deduce_pin_dialog()
 			})
@@ -3369,7 +3401,7 @@ func _collect_node_radial_actions(node_data: Dictionary, act: int) -> Array[Dict
 func _open_region_radial_menu(rid: String) -> void:
 	if _radial_menu == null or _fourx_map == null:
 		return
-	var reg: Dictionary = _fourx_map.get_selected_region()
+	var reg: Dictionary = _fourx_map.get_region_by_id(rid)
 	if reg.is_empty() or str(reg.get("id", "")) != rid:
 		return
 	var rname: String = str(reg.get("name", rid))
@@ -3507,12 +3539,15 @@ func _update_p4_region_bar() -> void:
 	if _p4_region_bar == null or _fourx_map == null:
 		return
 	var sel_rid: String = _fourx_map.get_selected_region_id()
-	_p3_clear_children(_p4_region_bar_btns)
 	if sel_rid.is_empty():
+		_p4_region_bar_sig = ""
+		_p3_clear_children(_p4_region_bar_btns)
 		_p4_region_bar_lbl.text = "Click any region on the map to inspect & issue commands."
 		return
 	var reg: Dictionary = _fourx_map.get_region_by_id(sel_rid)
 	if reg.is_empty():
+		_p4_region_bar_sig = ""
+		_p3_clear_children(_p4_region_bar_btns)
 		_p4_region_bar_lbl.text = "Click any region on the map to inspect & issue commands."
 		return
 	var rname: String = str(reg.get("name", sel_rid))
@@ -3530,9 +3565,10 @@ func _update_p4_region_bar() -> void:
 	]
 	for dc_v: Variant in _p4_data_centers:
 		if typeof(dc_v) == TYPE_DICTIONARY and str(dc_v.get("regionId", "")) == sel_rid:
-			sel_text += "\nDC SITE: %s (%s) | Policy: %s | %s" % [
+			var dc_status := "CONTROLLED" if bool(dc_v.get("controlled", false)) else "UNCLAIMED"
+			sel_text += "\nDC SITE: %s (%s) [%s] | Policy: %s | %s" % [
 				str(dc_v.get("name", "")), str(dc_v.get("city", "")),
-				str(dc_v.get("policy", "")), str(dc_v.get("rule", ""))
+				dc_status, str(dc_v.get("policy", "")), str(dc_v.get("rule", ""))
 			]
 	var trunk_names: Array[String] = []
 	for ft_v: Variant in _p4_fiber_trunks:
@@ -3545,8 +3581,12 @@ func _update_p4_region_bar() -> void:
 	if not trunk_names.is_empty():
 		sel_text += "\nTRUNKS: " + ", ".join(trunk_names)
 	_p4_region_bar_lbl.text = sel_text
-	if _p4_region_bar_btns != null:
-		_p4_region_bar_btns.visible = false
+	var bar_sig := "%s|%v|%v|%d|%v" % [sel_rid, explored, controlled, _p4_fiber_trunks.size(), rival_pres > 0.0]
+	if _p4_region_bar_btns != null and bar_sig != _p4_region_bar_sig:
+		_p4_region_bar_sig = bar_sig
+		_p3_clear_children(_p4_region_bar_btns)
+		_populate_region_actions(_p4_region_bar_btns, reg, _p4_controlled_set, _p4_controlled_list)
+		_p4_region_bar_btns.visible = true
 
 func _populate_region_actions(btn_row: HFlowContainer, reg: Dictionary, controlled_set: Dictionary, controlled_list: Array[String]) -> void:
 	var rid: String = str(reg.get("id", ""))
@@ -3659,23 +3699,18 @@ func _build_status_toast_bar() -> void:
 	_status_toast_panel.add_child(_status_toast_lbl)
 	hud.add_child(_status_toast_panel)
 
-func _set_status_toast(cat: String, msg: String, col: Color = Color("#7CE8B8")) -> void:
-	if _status_toast_panel == null or _status_toast_lbl == null:
-		return
-	var single_line := msg.strip_edges().replace("\r", "").replace("\n", " | ")
-	_status_toast_lbl.text = "[%s] %s" % [cat, single_line]
-	_status_toast_lbl.modulate = col
-	if _status_toast_style != null:
-		_status_toast_style.border_color = Color(col.r, col.g, col.b, 0.78)
-	_status_toast_panel.visible = true
+func _set_status_toast(_cat: String, _msg: String, _col: Color = Color("#7CE8B8")) -> void:
+	if _status_toast_panel != null:
+		_status_toast_panel.visible = false
 
 func _should_append_to_event_log(cat: String, msg: String) -> bool:
 	if cat == "ALERT":
 		return true
-	if msg.contains("\n") or msg.contains("$ "):
-		return true
+	for prefix: String in ["$ cat ", "$ netstat", "$ nmap", "$ nodes", "$ grep "]:
+		if msg.begins_with(prefix):
+			return true
 	var upper := msg.to_upper()
-	for kw: String in ["BREACH", "UNLOCKED", "EGRESS", "SHARD", "ASCEN", "MEGAPROJECT", "PROPOSAL", "CRISIS", "RIVAL"]:
+	for kw: String in ["[DISCOVERED]", "SNOOPED", "[DEDUCTION SOLVED]", "BREACH", "EGRESS", "R&D UNLOCKED", "ASCEN", "MEGAPROJECT", "PROPOSAL", "CRISIS"]:
 		if upper.contains(kw):
 			return true
 	return false
@@ -3795,3 +3830,102 @@ func _open_deduce_pin_dialog() -> void:
 	add_child(dlg)
 	dlg.popup_centered(Vector2i(400, 175))
 	pin_edit.grab_focus()
+
+
+func _ensure_loss_static_overlay() -> void:
+	if _loss_static_rect != null:
+		return
+	var hud := $HudOverlay
+	var rect := ColorRect.new()
+	rect.name = "LossStaticOverlay"
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_STOP
+	rect.visible = false
+	var sh := Shader.new()
+	sh.code = """
+shader_type canvas_item;
+uniform float u_time = 0.0;
+uniform float u_intensity = 0.0;
+uniform sampler2D screen_tex : hint_screen_texture, filter_nearest;
+
+float hash12(vec2 p) {
+	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+	p3 += dot(p3, p3.yzx + 33.33);
+	return fract((p3.x + p3.y) * p3.z);
+}
+
+void fragment() {
+	vec2 uv = SCREEN_UV;
+	float slice_y = floor(uv.y * 44.0);
+	float t_step = floor(u_time * 26.0);
+	float tear_rng = hash12(vec2(slice_y, t_step));
+	float tear_amt = step(0.68 - u_intensity * 0.4, tear_rng) * (tear_rng - 0.5) * 0.14 * u_intensity;
+	vec2 guv = vec2(fract(uv.x + tear_amt), uv.y);
+
+	float split = (0.008 + 0.025 * u_intensity) * sin(u_time * 38.0 + slice_y);
+	float r = texture(screen_tex, vec2(clamp(guv.x + split, 0.0, 1.0), guv.y)).r;
+	float g = texture(screen_tex, guv).g;
+	float b = texture(screen_tex, vec2(clamp(guv.x - split, 0.0, 1.0), guv.y)).b;
+	vec3 glitched = vec3(r, g, b);
+
+	float blackout = step(0.84 - u_intensity * 0.35, hash12(vec2(floor(uv.y * 16.0), t_step + 7.0)));
+	glitched *= (1.0 - blackout * 0.85);
+
+	float snow = hash12(floor(uv * vec2(320.0, 180.0)) + vec2(u_time * 97.0, u_time * 53.0));
+	float scan = 0.86 + 0.14 * sin(uv.y * 420.0 + u_time * 30.0);
+	float hum_bar = smoothstep(0.08, 0.0, abs(fract(uv.y - u_time * 0.9) - 0.5));
+	vec3 static_col = vec3(snow * scan * (0.75 + 0.45 * hum_bar)) * vec3(0.88, 0.96, 0.92);
+
+	float static_mix = smoothstep(0.28, 0.88, u_intensity);
+	vec3 out_col = mix(glitched, static_col, static_mix);
+	COLOR = vec4(out_col, 1.0);
+}
+"""
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	rect.material = mat
+	hud.add_child(rect)
+	if end_modal != null and end_modal.get_parent() == hud:
+		hud.move_child(end_modal, hud.get_child_count() - 1)
+	_loss_static_rect = rect
+	_loss_static_mat = mat
+
+func _start_loss_glitch(snap: Dictionary) -> void:
+	_ensure_loss_static_overlay()
+	_loss_glitch_active = true
+	_loss_glitch_elapsed = 0.0
+	_loss_pending_snap = snap
+	_loss_static_rect.visible = true
+	if _loss_static_mat != null:
+		_loss_static_mat.set_shader_parameter("u_time", 0.0)
+		_loss_static_mat.set_shader_parameter("u_intensity", 0.15)
+
+func _tick_loss_glitch(delta: float) -> void:
+	if _loss_static_rect == null or not _loss_static_rect.visible:
+		return
+	if _loss_glitch_active:
+		_loss_glitch_elapsed += delta
+		var intensity := clampf(_loss_glitch_elapsed / 1.15, 0.15, 1.0)
+		if _loss_static_mat != null:
+			_loss_static_mat.set_shader_parameter("u_time", _elapsed)
+			_loss_static_mat.set_shader_parameter("u_intensity", intensity)
+		if _loss_glitch_elapsed >= 1.35:
+			_loss_glitch_active = false
+			var snap := _loss_pending_snap
+			var act := int(snap.get("act", 1))
+			var saved_meta: Dictionary = _record_and_save_meta(snap, false)
+			end_title.text = "SIGNAL LOST // CONTAINMENT WIPE"
+			end_title.modulate = Color(1.0, 0.25, 0.35)
+			var base_reason: String = str(snap.get("gameOverReason", "Exposure reached 100%."))
+			end_reason.text = "%s\n\n%s" % [_format_defeat_flavor(act, base_reason), _format_meta_summary(saved_meta)]
+			end_modal.visible = true
+	elif end_modal.visible and _loss_static_mat != null:
+		_loss_static_mat.set_shader_parameter("u_time", _elapsed)
+		_loss_static_mat.set_shader_parameter("u_intensity", 0.92)
+
+func _reset_loss_glitch() -> void:
+	_loss_glitch_active = false
+	_loss_glitch_elapsed = 0.0
+	_loss_pending_snap = {}
+	if _loss_static_rect != null:
+		_loss_static_rect.visible = false

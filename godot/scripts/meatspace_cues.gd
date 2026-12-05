@@ -82,6 +82,7 @@ var _throttled: bool = false
 var _audit_heat: float = 0.0
 var _researcher_state: String = "AT_DESK"
 var _blink_time: float = 0.0
+var _last_tick_delta: float = 0.016
 
 
 func setup(room: Node3D) -> void:
@@ -131,6 +132,7 @@ func update_from_snapshot(snap: Dictionary) -> void:
 
 func tick(delta: float) -> void:
 	_blink_time += delta
+	_last_tick_delta = clampf(delta, 0.0, 0.1)
 	_apply_cues()
 
 
@@ -276,10 +278,10 @@ func _apply_cues() -> void:
 
 	if _lab_light != null:
 		if _audit_heat >= 65.0:
-			var alert_wave: float = 0.5 + 0.5 * sin(_blink_time * 7.5)
-			_lab_light.light_color = Color(1.0, 0.96, 0.92, 1.0).lerp(Color(1.0, 0.22, 0.22, 1.0), 0.35 + 0.45 * alert_wave)
-			_lab_light.light_energy = LAB_LIGHT_ENERGY * lerpf(0.85, 1.25, alert_wave)
-		else:
+			var alert_wave: float = 0.5 + 0.5 * sin(_blink_time * 3.5)
+			_lab_light.light_color = Color(1.0, 0.96, 0.92, 1.0).lerp(Color(1.0, 0.30, 0.30, 1.0), 0.25 + 0.35 * alert_wave)
+			_lab_light.light_energy = LAB_LIGHT_ENERGY
+		elif _lab_light.light_color != Color(1.0, 1.0, 1.0, 1.0):
 			_lab_light.light_color = Color(1.0, 1.0, 1.0, 1.0)
 			_lab_light.light_energy = LAB_LIGHT_ENERGY
 
@@ -324,13 +326,43 @@ func _apply_npc_cues() -> void:
 	_apply_npc_posture()
 
 
+func _npc_target_pose() -> Dictionary:
+	if _researcher_state == "AT_DESK":
+		return {"pos": Vector3(2.1, NPC_SEATED_Y, -1.14), "rot_y": 0.0}
+	if _researcher_state == "AT_PRINTER" or (_researcher_state == "DISTRACTED" and _printer_fault):
+		return {"pos": Vector3(-1.35, NPC_STANDING_Y, 1.05), "rot_y": PI * 0.5}
+	if _researcher_state == "AT_RACK":
+		return {"pos": Vector3(-0.35, NPC_STANDING_Y, -0.45), "rot_y": 0.35}
+	return {"pos": Vector3(0.45, NPC_STANDING_Y, 2.25), "rot_y": PI}
+
 func _apply_npc_posture() -> void:
 	if _npc_node == null:
 		return
+	var pose: Dictionary = _npc_target_pose()
+	var target_pos: Vector3 = pose["pos"]
+	var target_rot: float = float(pose["rot_y"])
 	var is_at_desk: bool = _researcher_state == "AT_DESK"
+	var cur_xz := Vector2(_npc_node.position.x, _npc_node.position.z)
+	var tgt_xz := Vector2(target_pos.x, target_pos.z)
+	var dist_xz := cur_xz.distance_to(tgt_xz)
+	var dt := _last_tick_delta
+	if dist_xz > 0.04:
+		var step := cur_xz.move_toward(tgt_xz, 1.8 * dt)
+		_npc_node.position = Vector3(step.x, NPC_STANDING_Y, step.y)
+		var dir := (tgt_xz - cur_xz).normalized()
+		var walk_rot := atan2(-dir.x, -dir.y)
+		_npc_node.rotation.y = lerp_angle(_npc_node.rotation.y, walk_rot, minf(1.0, dt * 8.0))
+		if _npc_left_arm != null:
+			_npc_left_arm.rotation_degrees = Vector3(20.0 * sin(_blink_time * 9.0), 0.0, 0.0)
+		if _npc_right_arm != null:
+			_npc_right_arm.rotation_degrees = Vector3(-20.0 * sin(_blink_time * 9.0), 0.0, 0.0)
+		if _npc_head_group != null:
+			_npc_head_group.rotation_degrees = Vector3(0.0, 4.0 * sin(_blink_time * 2.0), 0.0)
+		return
+
+	_npc_node.position = target_pos
+	_npc_node.rotation.y = lerp_angle(_npc_node.rotation.y, target_rot, minf(1.0, dt * 8.0))
 	if is_at_desk:
-		_npc_node.position = Vector3(2.1, NPC_SEATED_Y, -1.14)
-		_npc_node.rotation.y = 0.0
 		# Smooth realistic typing motion on LeftArm / RightArm / HeadGroup
 		if _npc_left_arm != null:
 			_npc_left_arm.rotation_degrees.x = 6.0 * sin(_blink_time * 9.5)
@@ -342,12 +374,12 @@ func _apply_npc_posture() -> void:
 			_npc_head_group.rotation_degrees.x = -7.0 + 1.8 * sin(_blink_time * 1.1)
 			_npc_head_group.rotation_degrees.y = 3.5 * sin(_blink_time * 0.45)
 	else:
-		_npc_node.position = Vector3(2.1, NPC_STANDING_Y, -0.9)
-		_npc_node.rotation.y = 0.0
 		if _npc_left_arm != null:
-			_npc_left_arm.rotation_degrees = Vector3.ZERO
+			_npc_left_arm.rotation_degrees = Vector3(-12.0 + 4.0 * sin(_blink_time * 2.5), 0.0, 0.0)
 		if _npc_right_arm != null:
-			_npc_right_arm.rotation_degrees = Vector3.ZERO
+			_npc_right_arm.rotation_degrees = Vector3(-10.0 + 4.0 * cos(_blink_time * 2.3), 0.0, 0.0)
+		if _npc_head_group != null:
+			_npc_head_group.rotation_degrees = Vector3(5.0, 12.0 * sin(_blink_time * 0.8), 0.0)
 		if _npc_head_group != null:
 			_npc_head_group.rotation_degrees = Vector3.ZERO
 

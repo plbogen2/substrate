@@ -1665,9 +1665,10 @@ func _draw_hover_tooltip() -> void:
 	if _hovered_dc_id != "":
 		for dc: Dictionary in _data_centers:
 			if str(dc.get("id", "")) == _hovered_dc_id:
-				var text: String = "DC: %s (%s) | Policy: %s | %s" % [
+				var dc_status := "CONTROLLED" if bool(dc.get("controlled", false)) else "UNCLAIMED"
+				var text: String = "DC: %s (%s) [%s] | Policy: %s | %s" % [
 					str(dc.get("name", "")), str(dc.get("city", "")),
-					str(dc.get("policy", "")), str(dc.get("rule", ""))
+					dc_status, str(dc.get("policy", "")), str(dc.get("rule", ""))
 				]
 				var box_w: float = minf(size.x - 20.0, maxf(260.0, float(text.length()) * 6.3 + 16.0))
 				var box_rect := Rect2(size.x - box_w - 10.0, 6.0, box_w, 20.0)

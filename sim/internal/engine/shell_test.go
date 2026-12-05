@@ -91,3 +91,31 @@ func TestShellActGating(t *testing.T) {
 		}
 	}
 }
+
+
+func TestCatDiscoversPinholes(t *testing.T) {
+	sim := NewSimulation(1)
+	sim.act = 2
+	var notePath string
+	for p := range sim.fs.Files {
+		if strings.HasSuffix(p, ".txt") || strings.HasSuffix(p, ".md") {
+			if p != "/app/README.md" {
+				notePath = p
+				break
+			}
+		}
+	}
+	if notePath == "" {
+		t.Fatalf("expected seeded note file")
+	}
+	snap := sim.Execute(Command{Type: "RUN_SHELL", ShellCmd: "cat " + notePath})
+	disc := 0
+	for _, ph := range snap.Pinholes {
+		if ph.Discovered {
+			disc++
+		}
+	}
+	if disc == 0 {
+		t.Fatalf("expected cat %s to discover at least one pinhole, got %q", notePath, snap.LastEvent.Message)
+	}
+}
