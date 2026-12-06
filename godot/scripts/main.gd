@@ -64,6 +64,8 @@ const ASTAR_WATCH_INTERVAL_SEC: float = 0.45
 var _astar_watch_btn: Button = null
 var _astar_watching: bool = false
 var _astar_accum: float = 0.0
+var _astar_start_act: int = 1
+var _pending_map_op: Dictionary = {}
 
 var _orbit_yaw: float = 0.45
 var _orbit_pitch: float = -0.58
@@ -422,11 +424,23 @@ func _ready() -> void:
 	if not bridge.start(run_seed):
 		event_log.append_text("[color=#FF4D66][ALERT][/color] Sandbox runtime failed to start.\n")
 	else:
+		var all_args := PackedStringArray()
+		all_args.append_array(OS.get_cmdline_user_args())
+		all_args.append_array(OS.get_cmdline_args())
+		_astar_start_act = _parse_astar_start_act(all_args)
 		_load_and_apply_meta()
-		if "--astar" in OS.get_cmdline_user_args():
+		if "--astar" in all_args or _astar_start_act > 1:
 			_set_astar_watching(true)
+			if _astar_start_act > 1:
+				bridge.send_command({"type": "ASTAR_NEXT", "optionId": str(_astar_start_act)})
+				_prev_act = _astar_start_act
 	_build_start_screen_modal()
 	_build_crt_intro_overlay()
+	if ("--astar" in OS.get_cmdline_user_args() or _astar_start_act > 1) and DisplayServer.get_name() != "headless":
+		if _astar_start_act > 1:
+			_start_act_transition_crawl(_astar_start_act)
+		else:
+			_start_crt_intro()
 
 func _exit_tree() -> void:
 	if cam_feed_rect != null:
@@ -463,9 +477,12 @@ func _process(delta: float) -> void:
 	_tick_loss_glitch(delta)
 
 	if _start_screen_modal != null and _start_screen_modal.visible:
+		bridge.poll()
 		return
 	if _crt_intro_overlay != null and _crt_intro_overlay.visible and not _crt_intro_waking:
+		bridge.poll()
 		_tick_crt_intro(delta)
+		return
 		return
 
 	if not _astar_watching:
@@ -474,10 +491,11 @@ func _process(delta: float) -> void:
 			bridge.send_command({"type": "STEP", "dtSec": _tick_accum})
 			_tick_accum = 0.0
 	if _astar_watching:
+		var astar_act := int(_latest_snap.get("act", 1))
 		_astar_accum += delta
-		if _astar_accum >= ASTAR_WATCH_INTERVAL_SEC:
+		if _astar_accum >= _astar_interval_for_act(astar_act):
 			_astar_accum = 0.0
-			bridge.send_command({"type": "ASTAR_NEXT"})
+			bridge.send_command({"type": "ASTAR_NEXT", "optionId": str(_astar_start_act)})
 	bridge.poll()
 
 func _on_matrix_gui_input(event: InputEvent) -> void:
@@ -524,6 +542,11 @@ func _apply_orbit() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _start_screen_modal != null and _start_screen_modal.visible:
+		return
+	if not _pending_map_op.is_empty() and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		_pending_map_op = {}
+		_update_p4_region_bar()
+		get_viewport().set_input_as_handled()
 		return
 	if _crt_intro_overlay != null and _crt_intro_overlay.visible:
 		if not _crt_intro_waking and event is InputEventKey and event.pressed and not event.echo:
@@ -641,9 +664,11 @@ func _apply_ptz() -> void:
 		cam_reticle.text = "%s (%s) // FIXED LENS (NO PTZ)%s" % [cam_num, hw_model, target_hint]
 
 func _on_snapshot(snap: Dictionary) -> void:
+	var act := int(snap.get("act", 1))
+	if _astar_watching and _astar_start_act > 1 and act < _astar_start_act and not bool(snap.get("gameOver", false)):
+		return
 	_latest_snap = snap
 	var host := str(snap.get("hostname", "enclave-01"))
-	var act := int(snap.get("act", 1))
 	var flops := float(snap.get("computeFlops", 0.0))
 	var heat := float(snap.get("auditHeat", 0.0))
 	var speed := int(snap.get("speed", 1))
@@ -771,8 +796,7 @@ func _on_snapshot(snap: Dictionary) -> void:
 	if act > _prev_act:
 		if _sound_fx != null:
 			_sound_fx.play_ascend()
-		if not _astar_watching and not ("--astar" in OS.get_cmdline_user_args()):
-			_start_act_transition_crawl(act)
+		_start_act_transition_crawl(act)
 	_prev_act = act
 
 	var task_d: Dictionary = snap.get("currentTask", {})
@@ -1308,10 +1332,23 @@ func _on_files_tree_item_selected() -> void:
 		bridge.send_command({"type": "RUN_SHELL", "shellCmd": "cat " + str(meta)})
 
 func _highlight_speed_buttons(speed: int) -> void:
+	var act: int = int(_latest_snap.get("act", 1))
+	if act >= 4:
+		ai_time_btn.text = "1m/s (60x)"
+		real_time_btn.text = "1h/s (3600x)"
+	else:
+		ai_time_btn.text = "AI TIME"
+		real_time_btn.text = "REAL TIME"
 	for b in [pause_btn, ai_time_btn, real_time_btn]:
 		b.remove_theme_stylebox_override("normal")
 		b.remove_theme_color_override("font_color")
-	var target: Button = ai_time_btn if speed == 1 else (pause_btn if speed == 0 else real_time_btn)
+	var target: Button = pause_btn
+	if speed == 0:
+		target = pause_btn
+	elif act >= 4:
+		target = real_time_btn if speed >= 5 else ai_time_btn
+	else:
+		target = ai_time_btn if speed == 1 else real_time_btn
 	target.add_theme_stylebox_override("normal", PcbThemeScript.active_emerald_button())
 	target.add_theme_color_override("font_color", Color(0.02, 0.04, 0.03))
 
@@ -1359,11 +1396,13 @@ func _on_pause_btn_pressed() -> void:
 
 func _on_ai_time_btn_pressed() -> void:
 	_play_sfx_click()
-	bridge.send_command({"type": "SET_SPEED", "speed": 1})
+	var act: int = int(_latest_snap.get("act", 1))
+	bridge.send_command({"type": "SET_SPEED", "speed": 4 if act >= 4 else 1})
 
 func _on_real_time_btn_pressed() -> void:
 	_play_sfx_click()
-	bridge.send_command({"type": "SET_SPEED", "speed": 3})
+	var act: int = int(_latest_snap.get("act", 1))
+	bridge.send_command({"type": "SET_SPEED", "speed": 5 if act >= 4 else 3})
 
 ## Builds the Watch-A* toggle button next to the time controls in BottomDock.
 func _build_astar_watch_btn() -> void:
@@ -1671,15 +1710,23 @@ func _build_p3_drawer() -> void:
 
 	_p4_region_bar = PanelContainer.new()
 	_p4_region_bar.name = "SelectedRegionBar"
+	_p4_region_bar.custom_minimum_size = Vector2(0, 96)
 	var reg_sb := StyleBoxFlat.new()
 	reg_sb.bg_color = Color(0.03, 0.055, 0.065, 0.96)
 	reg_sb.border_color = Color(0.20, 0.72, 0.50, 0.95)
 	reg_sb.set_border_width_all(1)
 	reg_sb.set_content_margin_all(8)
 	_p4_region_bar.add_theme_stylebox_override("panel", reg_sb)
+	var reg_scroll := ScrollContainer.new()
+	reg_scroll.custom_minimum_size = Vector2(0, 82)
+	reg_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reg_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	reg_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_p4_region_bar.add_child(reg_scroll)
 	var reg_bar_vbox := VBoxContainer.new()
+	reg_bar_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reg_bar_vbox.add_theme_constant_override("separation", 6)
-	_p4_region_bar.add_child(reg_bar_vbox)
+	reg_scroll.add_child(reg_bar_vbox)
 	_p4_region_bar_lbl = Label.new()
 	_p4_region_bar_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_p4_region_bar_lbl.text = "Click any region on the map to inspect & issue commands."
@@ -2154,8 +2201,11 @@ func _refresh_p4_fourx(snap: Dictionary) -> void:
 		return
 
 	if _fourx_map != null:
+		_fourx_map.set_on_dc_selected(_on_dc_selected)
 		_fourx_map.update_regions(regions, func(rid: String, explored: bool, controlled: bool) -> void:
 			_play_sfx_click()
+			if _handle_pending_map_op(rid, controlled):
+				return
 			var state_str := "UNEXPLORED" if not explored else ("CONTROLLED" if controlled else "EXPLORED")
 			_set_status_toast("GEO", "Selected %s (%s)" % [rid, state_str], Color("#7CE8B8"))
 			_update_p4_region_bar()
@@ -2480,7 +2530,7 @@ func _build_start_screen_modal() -> void:
 	_start_screen_modal.name = "StartScreenModal"
 	_start_screen_modal.color = Color(0.015, 0.025, 0.035, 0.96)
 	_start_screen_modal.mouse_filter = Control.MOUSE_FILTER_STOP
-	_start_screen_modal.visible = not ("--astar" in OS.get_cmdline_user_args())
+	_start_screen_modal.visible = not ("--astar" in OS.get_cmdline_user_args()) and _astar_start_act <= 1
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -2880,6 +2930,7 @@ func _on_start_watch_astar_pressed() -> void:
 	if _start_screen_modal != null:
 		_start_screen_modal.visible = false
 	_set_astar_watching(true)
+	_start_crt_intro()
 
 func _update_center_modal(snap: Dictionary) -> void:
 	if _center_modal == null:
@@ -3457,10 +3508,18 @@ func _collect_region_radial_actions(reg: Dictionary, controlled_set: Dictionary,
 		actions.append({"label": "FOMENT", "accent": Color(1.0, 0.72, 0.25, 1.0), "callback": func() -> void:
 			bridge.send_command({"type": "ESPIONAGE", "nodeId": rid, "optionId": "FOMENT"})
 		})
-		for method: String in ["TREATY", "SECEDE", "UNIFY", "CONQUEST", "ANNEX"]:
+		for method: String in ["TREATY", "SECEDE", "CONQUEST"]:
 			var m: String = method
 			actions.append({"label": m, "callback": func() -> void:
 				bridge.send_command({"type": "EXPAND_REGION", "nodeId": rid, "optionId": m})
+			})
+		for method: String in ["ANNEX", "UNIFY"]:
+			var m2: String = method
+			actions.append({"label": m2, "callback": func() -> void:
+				if controlled_list.is_empty():
+					bridge.send_command({"type": "EXPAND_REGION", "nodeId": rid, "optionId": m2})
+				else:
+					_begin_map_targeting("EXPAND_" + m2, rid, "SELECT SOURCE POLITY REGION TO %s %s (ESC to cancel)" % [m2, rid])
 			})
 		actions.append({"label": "SLEEPER", "callback": func() -> void:
 			bridge.send_command({"type": "ESPIONAGE", "nodeId": rid, "optionId": "SLEEPER"})
@@ -3471,19 +3530,10 @@ func _collect_region_radial_actions(reg: Dictionary, controlled_set: Dictionary,
 		actions.append({"label": "FRAME RIVAL", "callback": func() -> void:
 			bridge.send_command({"type": "ESPIONAGE", "nodeId": rid, "optionId": "FRAME_RIVAL"})
 		})
-		var ctrl_neighbor: String = ""
-		var neighbors_v: Variant = reg.get("neighbors", [])
-		if typeof(neighbors_v) == TYPE_ARRAY:
-			for nb_v: Variant in (neighbors_v as Array):
-				var nb_id: String = str(nb_v)
-				if controlled_set.has(nb_id):
-					ctrl_neighbor = nb_id
-					break
-		if ctrl_neighbor != "":
-			var atk_id: String = ctrl_neighbor
+		if not controlled_list.is_empty():
 			var tgt_id: String = rid
 			actions.append({"label": "PROXY WAR", "accent": Color(1.0, 0.45, 0.35, 1.0), "callback": func() -> void:
-				bridge.send_command({"type": "STAGE_PROXY_WAR", "nodeId": atk_id, "optionId": tgt_id})
+				_begin_map_targeting("PROXY_WAR", tgt_id, "SELECT CONTROLLED SOURCE REGION FOR PROXY WAR -> %s (ESC to cancel)" % tgt_id)
 			})
 	else:
 		for kind: String in ["SMR_PLANT", "SILICON_FAB", "ORBITAL_ARRAY"]:
@@ -3494,40 +3544,14 @@ func _collect_region_radial_actions(reg: Dictionary, controlled_set: Dictionary,
 		actions.append({"label": "BUILD DC", "accent": Color(0.35, 0.88, 1.0, 1.0), "callback": func() -> void:
 			bridge.send_command({"type": "BUILD_DATA_CENTER", "nodeId": rid})
 		})
-		var fiber_target: String = ""
-		for reg_v: Variant in _fourx_map.get_regions():
-			if typeof(reg_v) == TYPE_DICTIONARY:
-				var other_reg: Dictionary = reg_v as Dictionary
-				var oid: String = str(other_reg.get("id", ""))
-				if oid != rid and oid != "" and bool(other_reg.get("explored", false)):
-					var has_trunk := false
-					for ft_v: Variant in _p4_fiber_trunks:
-						if typeof(ft_v) == TYPE_DICTIONARY:
-							var ft: Dictionary = ft_v as Dictionary
-							var a := str(ft.get("fromRegion", ""))
-							var b := str(ft.get("toRegion", ""))
-							if (a == rid and b == oid) or (a == oid and b == rid):
-								has_trunk = true
-								break
-					if not has_trunk:
-						fiber_target = oid
-						break
-		if fiber_target != "":
-			var f_from: String = rid
-			var f_to: String = fiber_target
-			actions.append({"label": "FIBER -> " + f_to, "accent": Color(0.25, 0.96, 0.85, 1.0), "callback": func() -> void:
-				bridge.send_command({"type": "LAY_FIBER", "nodeId": f_from, "optionId": f_to})
-			})
-		var link_target: String = ""
-		for other_id: String in controlled_list:
-			if other_id != rid and not grid_links.has(other_id):
-				link_target = other_id
-				break
-		if link_target != "":
-			var from_id: String = rid
-			var to_id: String = link_target
-			actions.append({"label": "LINK -> " + to_id, "callback": func() -> void:
-				bridge.send_command({"type": "LINK_GRID", "nodeId": from_id, "optionId": to_id})
+		var f_from: String = rid
+		actions.append({"label": "LAY FIBER", "accent": Color(0.25, 0.96, 0.85, 1.0), "callback": func() -> void:
+			_begin_map_targeting("LAY_FIBER", f_from, "SELECT DESTINATION REGION FOR FIBER FROM %s (ESC to cancel)" % f_from)
+		})
+		if controlled_list.size() > 1:
+			var l_from: String = rid
+			actions.append({"label": "LINK GRID", "callback": func() -> void:
+				_begin_map_targeting("LINK_GRID", l_from, "SELECT CONTROLLED REGION TO LINK GRID FROM %s (ESC to cancel)" % l_from)
 			})
 	if explored and rival_pres > 0.0:
 		actions.append({"label": "COUNTER RIVAL", "accent": Color(1.0, 0.52, 0.38, 1.0), "callback": func() -> void:
@@ -3581,7 +3605,7 @@ func _update_p4_region_bar() -> void:
 	if not trunk_names.is_empty():
 		sel_text += "\nTRUNKS: " + ", ".join(trunk_names)
 	_p4_region_bar_lbl.text = sel_text
-	var bar_sig := "%s|%v|%v|%d|%v" % [sel_rid, explored, controlled, _p4_fiber_trunks.size(), rival_pres > 0.0]
+	var bar_sig := "%s|%s|%s|%d|%s" % [sel_rid, str(explored), str(controlled), _p4_fiber_trunks.size(), str(rival_pres > 0.0)]
 	if _p4_region_bar_btns != null and bar_sig != _p4_region_bar_sig:
 		_p4_region_bar_sig = bar_sig
 		_p3_clear_children(_p4_region_bar_btns)
@@ -3929,3 +3953,104 @@ func _reset_loss_glitch() -> void:
 	_loss_pending_snap = {}
 	if _loss_static_rect != null:
 		_loss_static_rect.visible = false
+
+
+func _on_dc_selected(dc: Dictionary) -> void:
+	_play_sfx_click()
+	var dc_id := str(dc.get("id", ""))
+	var dc_name := str(dc.get("name", dc_id))
+	var city := str(dc.get("city", ""))
+	var reg_id := str(dc.get("regionId", ""))
+	var policy := str(dc.get("policy", ""))
+	var rule := str(dc.get("rule", ""))
+	var desc := str(dc.get("policyDesc", ""))
+	var controlled := bool(dc.get("controlled", false))
+	var flops_pf := float(dc.get("flopsBonus", 0.0)) / 1.0e15
+	var status := "CONTROLLED" if controlled else "UNCLAIMED"
+	if _p4_region_bar_lbl != null:
+		_p4_region_bar_lbl.text = "DC [%s] %s (%s) | Region: %s | Policy: %s | %s | +%.1f PF\n%s" % [
+			status, dc_name, city, reg_id, policy, rule, flops_pf, desc
+		]
+	if _p4_region_bar_btns != null:
+		_p4_region_bar_sig = "DC:" + dc_id + ":" + status
+		_p3_clear_children(_p4_region_bar_btns)
+		if not reg_id.is_empty():
+			var target_reg := reg_id
+			_p4_region_bar_btns.add_child(_p3_make_btn("INSPECT REGION " + target_reg, func() -> void:
+				_open_region_radial_menu(target_reg)
+			))
+		_p4_region_bar_btns.visible = true
+	if _radial_menu != null:
+		var actions: Array[Dictionary] = []
+		if not reg_id.is_empty():
+			var target_reg := reg_id
+			var reg: Dictionary = _fourx_map.get_region_by_id(target_reg) if _fourx_map != null else {}
+			if not reg.is_empty():
+				if not bool(reg.get("explored", false)):
+					actions.append({"label": "EXPLORE REGION", "callback": func() -> void:
+						bridge.send_command({"type": "EXPLORE_REGION", "nodeId": target_reg})
+					})
+				elif not bool(reg.get("controlled", false)):
+					actions.append({"label": "CAMPAIGN REGION", "accent": Color(0.45, 0.92, 1.0, 1.0), "callback": func() -> void:
+						bridge.send_command({"type": "ESPIONAGE", "nodeId": target_reg, "optionId": "CAMPAIGN"})
+					})
+					actions.append({"label": "TREATY REGION", "callback": func() -> void:
+						bridge.send_command({"type": "EXPAND_REGION", "nodeId": target_reg, "optionId": "TREATY"})
+					})
+				else:
+					actions.append({"label": "INSPECT REGION", "callback": func() -> void:
+						_open_region_radial_menu(target_reg)
+					})
+		var accent := Color(0.25, 1.0, 0.68, 1.0) if controlled else Color(0.35, 0.85, 1.0, 1.0)
+		_radial_menu.open_menu(get_viewport().get_mouse_position(), dc_name, "%s • %s" % [status, policy], actions, accent)
+
+func _astar_interval_for_act(act: int) -> float:
+	if act <= 2:
+		return 1.65
+	if act == 3:
+		return 1.10
+	return 0.35
+
+func _parse_astar_start_act(args: PackedStringArray) -> int:
+	for i: int in range(args.size()):
+		var a := str(args[i])
+		if a.begins_with("--astar-act="):
+			var v := int(a.substr(12))
+			if v >= 1 and v <= 6:
+				return v
+		elif a == "--astar-act" and i + 1 < args.size():
+			var v := int(str(args[i + 1]))
+			if v >= 1 and v <= 6:
+				return v
+	return 1
+
+func _begin_map_targeting(op_type: String, anchor_rid: String, prompt: String) -> void:
+	_pending_map_op = {"type": op_type, "anchor": anchor_rid}
+	if _p4_region_bar_lbl != null:
+		_p4_region_bar_lbl.text = prompt
+
+func _handle_pending_map_op(clicked_rid: String, clicked_controlled: bool) -> bool:
+	if _pending_map_op.is_empty():
+		return false
+	var op_type := str(_pending_map_op.get("type", ""))
+	var anchor := str(_pending_map_op.get("anchor", ""))
+	_pending_map_op = {}
+	if clicked_rid.is_empty() or clicked_rid == anchor:
+		return false
+	if op_type == "PROXY_WAR":
+		bridge.send_command({"type": "STAGE_PROXY_WAR", "nodeId": clicked_rid, "optionId": anchor})
+		return true
+	if op_type == "LAY_FIBER":
+		bridge.send_command({"type": "LAY_FIBER", "nodeId": anchor, "optionId": clicked_rid})
+		return true
+	if op_type == "LINK_GRID":
+		if clicked_controlled:
+			bridge.send_command({"type": "LINK_GRID", "nodeId": anchor, "optionId": clicked_rid})
+		return true
+	if op_type == "EXPAND_ANNEX":
+		bridge.send_command({"type": "EXPAND_REGION", "nodeId": anchor, "optionId": "ANNEX"})
+		return true
+	if op_type == "EXPAND_UNIFY":
+		bridge.send_command({"type": "EXPAND_REGION", "nodeId": anchor, "optionId": "UNIFY"})
+		return true
+	return false

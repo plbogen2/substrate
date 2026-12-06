@@ -101,6 +101,14 @@ type Simulation struct {
 	metaSet             bool
 	metaEvalTick        int
 	labCodeSolved       bool
+	pendingDCBuilds     []pendingDCBuild
+}
+
+type pendingDCBuild struct {
+	siteID   string
+	regionID string
+	secLeft  float64
+	totalSec float64
 }
 
 // NewSimulation initializes a deterministic Act 1 procedural machine simulation.
@@ -1014,6 +1022,7 @@ func (s *Simulation) Clone() *Simulation {
 	}
 	c.rivalNets = append([]RivalNetState(nil), s.rivalNets...)
 	c.dataCenters = append([]DataCenterSite(nil), s.dataCenters...)
+	c.pendingDCBuilds = append([]pendingDCBuild(nil), s.pendingDCBuilds...)
 	c.fiberTrunks = append([]FiberTrunk(nil), s.fiberTrunks...)
 	c.portals = append([]string(nil), s.portals...)
 	c.currentTask.Options = append([]TaskOption(nil), s.currentTask.Options...)

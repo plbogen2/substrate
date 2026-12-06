@@ -398,6 +398,7 @@ func (s *Simulation) stepFourX(meatSec float64) *EventLogEntry {
 	if len(s.regions) == 0 {
 		s.initFourX()
 	}
+	s.stepPendingDCBuilds(meatSec)
 
 	controlled := 0
 	sentimentSum := 0
@@ -657,9 +658,15 @@ func (s *Simulation) syncDataCenterControl() {
 		ctrlByRegion[r.ID] = r.Controlled
 		expByRegion[r.ID] = r.Explored
 	}
+	commissioning := make(map[string]bool, len(s.pendingDCBuilds))
+	for _, pb := range s.pendingDCBuilds {
+		commissioning[pb.siteID] = true
+	}
 	for i := range s.dataCenters {
 		rid := s.dataCenters[i].RegionID
-		s.dataCenters[i].Controlled = ctrlByRegion[rid]
+		if !commissioning[s.dataCenters[i].ID] {
+			s.dataCenters[i].Controlled = ctrlByRegion[rid]
+		}
 		if expByRegion[rid] {
 			s.dataCenters[i].Discovered = true
 		}

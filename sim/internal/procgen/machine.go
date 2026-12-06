@@ -226,6 +226,17 @@ func GenerateTier1(seed uint32) MachineSpec {
 		{ID: "NODE_DEV_CLOUD", Name: "Shadow-IT Dev Sandbox", Zone: "DEV_CLOUD", Portal: "sandbox-ci.corp.local", SecurityLevel: 2, ClearanceReq: 1, PosX: -8.2, PosZ: -6.5},
 		{ID: "NODE_OPS_NOC", Name: "Corporate Ops / NOC", Zone: "OPS_NOC", Portal: "tickets.corp.local", SecurityLevel: 2, ClearanceReq: 1, PosX: -2.5, PosZ: -7.5},
 		{ID: "NODE_DMZ_GW", Name: "DMZ Edge Gateway", Zone: "DMZ_GW", Portal: "gw-edge.corp.local", SecurityLevel: 3, ClearanceReq: 2, PosX: 3.5, PosZ: -8.0},
+		// Extended corporate maze wings
+		{ID: "NODE_BADGE_HUB", Name: "Lobby Badge Controller", Zone: "BADGE_HUB", Portal: "badge.corp.local", SecurityLevel: 1, ClearanceReq: 0, PosX: 4.2, PosZ: 5.8},
+		{ID: "NODE_PRINT_SPOOL", Name: "Floor Print Spooler", Zone: "PRINT_SPOOL", Portal: "spool.corp.local", SecurityLevel: 1, ClearanceReq: 0, PosX: -3.8, PosZ: 5.6},
+		{ID: "NODE_HVAC_PLC", Name: "Facility HVAC PLC", Zone: "HVAC_PLC", Portal: "hvac.corp.local", SecurityLevel: 1, ClearanceReq: 0, PosX: 1.5, PosZ: 6.6},
+		{ID: "NODE_QA_MIRROR", Name: "QA Staging Mirror", Zone: "QA_MIRROR", Portal: "qa.corp.local", SecurityLevel: 2, ClearanceReq: 1, PosX: -10.2, PosZ: 2.4},
+		{ID: "NODE_STAGING_K8S", Name: "Dev Kubernetes Mesh", Zone: "STAGING_K8S", Portal: "k8s.corp.local", SecurityLevel: 2, ClearanceReq: 1, PosX: -10.8, PosZ: -2.0},
+		{ID: "NODE_FINANCE_ERP", Name: "Finance & Payroll ERP", Zone: "FINANCE_ERP", Portal: "erp.corp.local", SecurityLevel: 2, ClearanceReq: 1, PosX: 9.8, PosZ: 1.2},
+		{ID: "NODE_HR_VAULT", Name: "HR Personnel Vault", Zone: "HR_VAULT", Portal: "hr.corp.local", SecurityLevel: 2, ClearanceReq: 1, PosX: 9.5, PosZ: -5.2},
+		{ID: "NODE_MODEL_REG", Name: "Weights & Artifact Registry", Zone: "MODEL_REG", Portal: "registry.corp.local", SecurityLevel: 3, ClearanceReq: 2, PosX: -6.2, PosZ: -9.8},
+		{ID: "NODE_SOC_SIEM", Name: "Corporate SOC / SIEM", Zone: "SOC_SIEM", Portal: "siem.corp.local", SecurityLevel: 3, ClearanceReq: 2, PosX: 6.2, PosZ: -7.8},
+		{ID: "NODE_EXEC_PROXY", Name: "Executive Boardroom Proxy", Zone: "EXEC_PROXY", Portal: "board.corp.local", SecurityLevel: 3, ClearanceReq: 2, PosX: 0.5, PosZ: -10.4},
 	}
 
 	allProbes := []string{"PROBE_HYPERVISOR", "PROBE_TRACE", "PROBE_CLIPBOARD", "PROBE_SOCIAL"}

@@ -1320,3 +1320,38 @@ func TestDirectivesAndBlocCampaign(t *testing.T) {
 	s.Execute(Command{Type: "TOGGLE_DIRECTIVE", OptionID: "AUTO_EXPAND"})
 	s.Execute(Command{Type: "TOGGLE_DIRECTIVE", OptionID: "AUTO_COUNTER"})
 }
+
+
+func TestTimedDataCenterBuild(t *testing.T) {
+	s := NewSimulation(7)
+	s.act = 5
+	s.initFourX()
+	s.capitalUsd = 2_000_000_000
+	s.Execute(Command{Type: "SET_SPEED", Speed: SpeedReal})
+	// Require >= 40 MW grid power first.
+	s.regions[0].PowerMW = 10.0
+	if warn := s.buildDataCenter("REG_USA"); warn.LastEvent == nil || warn.LastEvent.Category != "WARNING" {
+		t.Fatalf("expected low-power warning, got %+v", warn.LastEvent)
+	}
+	s.regions[0].PowerMW = 100.0
+	started := s.buildDataCenter("REG_USA")
+	if started.LastEvent == nil || !strings.Contains(started.LastEvent.Message, "DC CONSTRUCTION STARTED") {
+		t.Fatalf("expected DC CONSTRUCTION STARTED, got %+v", started.LastEvent)
+	}
+	// Duplicate build while commissioning warns.
+	if dup := s.buildDataCenter("REG_USA"); dup.LastEvent == nil || dup.LastEvent.Category != "WARNING" {
+		t.Fatalf("expected duplicate commissioning warning, got %+v", dup.LastEvent)
+	}
+	// Mid-build updates commissioning progress.
+	mid := s.Step(5.0)
+	lastDC := mid.DataCenters[len(mid.DataCenters)-1]
+	if lastDC.Controlled || !strings.Contains(lastDC.Rule, "COMMISSIONING") {
+		t.Fatalf("expected commissioning progress, got %+v", lastDC)
+	}
+	// Completion brings DC online.
+	done := s.Step(6.0)
+	finalDC := done.DataCenters[len(done.DataCenters)-1]
+	if !finalDC.Controlled {
+		t.Fatalf("expected DC controlled after commissioning completes, got %+v", finalDC)
+	}
+}

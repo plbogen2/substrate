@@ -233,6 +233,30 @@ const REGION_LON_LAT: Dictionary = {
 	"REG_MUS": Vector2(57.5, -20.2),
 }
 
+const SUBNATIONAL_POLYS := {
+	"REG_US_CA": [
+		Vector2(-124.2, 42.0), Vector2(-120.0, 42.0), Vector2(-120.0, 39.0),
+		Vector2(-114.6, 35.0), Vector2(-114.7, 32.7), Vector2(-117.1, 32.5),
+		Vector2(-119.5, 34.4), Vector2(-121.9, 36.6), Vector2(-122.5, 37.8),
+		Vector2(-123.8, 39.4),
+	],
+	"REG_US_TX": [
+		Vector2(-106.5, 31.8), Vector2(-103.0, 32.0), Vector2(-103.0, 36.5),
+		Vector2(-100.0, 36.5), Vector2(-100.0, 34.5), Vector2(-94.0, 33.6),
+		Vector2(-93.8, 29.7), Vector2(-97.2, 26.0), Vector2(-99.5, 27.5),
+		Vector2(-103.2, 29.0),
+	],
+	"REG_CAN_AB": [
+		Vector2(-120.0, 60.0), Vector2(-110.0, 60.0), Vector2(-110.0, 49.0),
+		Vector2(-114.1, 49.0), Vector2(-118.0, 53.0), Vector2(-120.0, 54.0),
+	],
+	"REG_GBR_SCO": [
+		Vector2(-6.2, 58.6), Vector2(-3.0, 58.6), Vector2(-1.8, 57.5),
+		Vector2(-2.2, 55.8), Vector2(-4.8, 54.8), Vector2(-5.8, 55.6),
+		Vector2(-6.2, 57.2),
+	],
+}
+
 const SUBREGION_PARENTS: Dictionary = {
 	"REG_US_CA": "REG_USA",
 	"REG_US_TX": "REG_USA",
@@ -566,6 +590,7 @@ var _continent_outlines: Array[PackedVector2Array] = []
 var _contour_polys: Array[PackedVector2Array] = []
 var _contour_outlines: Array[PackedVector2Array] = []
 var _on_select: Callable = Callable()
+var _on_dc_select: Callable = Callable()
 var _hovered_id: String = ""
 var _hovered_dc_id: String = ""
 var _selected_id: String = ""
@@ -595,6 +620,9 @@ func _process(delta: float) -> void:
 	_anim_time += delta
 	queue_redraw()
 
+
+func set_on_dc_selected(cb: Callable) -> void:
+	_on_dc_select = cb
 
 func update_regions(
 	regions: Array,
@@ -645,6 +673,10 @@ func get_selected_region_id() -> String:
 	return _selected_id
 
 
+func get_regions() -> Array[Dictionary]:
+	return _regions
+
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
 		_recompute_positions()
@@ -685,14 +717,17 @@ func _gui_input(event: InputEvent) -> void:
 				var was_click: bool = _globe_drag_dist < 6.0
 				_dragging_globe = false
 				if was_click:
+					var dc_hit: String = _hit_test_dc(mb.position)
+					if dc_hit != "":
+						for dc: Dictionary in _data_centers:
+							if str(dc.get("id", "")) == dc_hit:
+								if _on_dc_select.is_valid():
+									_on_dc_select.call(dc)
+									queue_redraw()
+									accept_event()
+									return
+								break
 					var hit: String = _hit_test(mb.position)
-					if hit == "":
-						var dc_hit: String = _hit_test_dc(mb.position)
-						if dc_hit != "":
-							for dc: Dictionary in _data_centers:
-								if str(dc.get("id", "")) == dc_hit:
-									hit = str(dc.get("regionId", ""))
-									break
 					if hit != "":
 						_selected_id = hit
 						var reg: Dictionary = _region_by_id.get(hit, {})
@@ -838,6 +873,16 @@ func _recompute_positions() -> void:
 					proj["iso"] = iso
 					proj["reg_id"] = rid
 					_country_projected.append(proj)
+		for sub_rid: String in SUBNATIONAL_POLYS.keys():
+			var raw_pts: Array = SUBNATIONAL_POLYS[sub_rid]
+			var packed := PackedVector2Array()
+			for pt_v: Variant in raw_pts:
+				packed.append(pt_v as Vector2)
+			var sub_proj: Dictionary = _project_sphere_ring(packed)
+			if not sub_proj.is_empty():
+				sub_proj["iso"] = sub_rid
+				sub_proj["reg_id"] = sub_rid
+				_country_projected.append(sub_proj)
 	else:
 		_project_polygon_list(_get_continent_polygons(), w, h, _continent_polys, _continent_outlines)
 		_project_polygon_list(_get_contour_polygons(), w, h, _contour_polys, _contour_outlines)
@@ -1051,6 +1096,12 @@ func _resolve_lon_lat(rid: String, reg: Dictionary, index: int) -> Vector2:
 
 
 func _hit_test(pos: Vector2) -> String:
+	for cp: Dictionary in _country_projected:
+		var crid: String = str(cp.get("reg_id", ""))
+		if SUBREGION_PARENTS.has(crid):
+			var cpoly: PackedVector2Array = cp["poly"]
+			if cpoly.size() >= 3 and Geometry2D.is_point_in_polygon(pos, cpoly):
+				return crid
 	var best_id: String = ""
 	var best_dist_sq: float = HIT_RADIUS * HIT_RADIUS
 	for reg: Dictionary in _regions:
@@ -1061,7 +1112,15 @@ func _hit_test(pos: Vector2) -> String:
 		if d_sq <= best_dist_sq:
 			best_dist_sq = d_sq
 			best_id = rid
-	return best_id
+	if not best_id.is_empty():
+		return best_id
+	for cp: Dictionary in _country_projected:
+		var crid: String = str(cp.get("reg_id", ""))
+		if not crid.is_empty():
+			var cpoly: PackedVector2Array = cp["poly"]
+			if cpoly.size() >= 3 and Geometry2D.is_point_in_polygon(pos, cpoly):
+				return crid
+	return ""
 
 
 func _hit_test_dc(pos: Vector2) -> String:
@@ -1226,34 +1285,34 @@ func _draw_political_territories() -> void:
 					if cpoly.size() >= 3 and not Geometry2D.triangulate_polygon(cpoly).is_empty():
 						draw_colored_polygon(cpoly, col)
 
-	for reg: Dictionary in _regions:
-		var rid: String = str(reg.get("id", ""))
-		if not _territory_cells.has(rid):
-			continue
-		var polity: String = str(reg.get("polity", ""))
-		var controlled: bool = bool(reg.get("controlled", false))
-		var flashing: bool = float(_polity_flash_until.get(rid, 0.0)) > _anim_time
-		var edges: Array = _territory_cells[rid]
+		for reg: Dictionary in _regions:
+			var rid: String = str(reg.get("id", ""))
+			if not _territory_cells.has(rid):
+				continue
+			var polity: String = str(reg.get("polity", ""))
+			var controlled: bool = bool(reg.get("controlled", false))
+			var flashing: bool = float(_polity_flash_until.get(rid, 0.0)) > _anim_time
+			var edges: Array = _territory_cells[rid]
 
-		for e: Dictionary in edges:
-			var nb_id: String = str(e["nb"])
-			if nb_id != "":
-				var nb_reg: Dictionary = _region_by_id.get(nb_id, {})
-				var nb_polity: String = str(nb_reg.get("polity", ""))
-				if nb_polity == polity:
-					continue # Merged polity: suppress internal border!
-				if rid > nb_id and not flashing:
-					continue
-			var border_col := Color(0.24, 0.56, 0.62, 0.50)
-			var width := 1.0
-			if controlled:
-				border_col = Color(0.24, 0.96, 0.58, 0.72)
-				width = 1.35
-			if flashing:
-				var pulse: float = 0.55 + 0.45 * sin(_anim_time * 8.0)
-				border_col = Color(1.0, 0.85, 0.25, pulse)
-				width = 2.0
-			draw_line(e["a"], e["b"], border_col, width, true)
+			for e: Dictionary in edges:
+				var nb_id: String = str(e["nb"])
+				if nb_id != "":
+					var nb_reg: Dictionary = _region_by_id.get(nb_id, {})
+					var nb_polity: String = str(nb_reg.get("polity", ""))
+					if nb_polity == polity:
+						continue # Merged polity: suppress internal border!
+					if rid > nb_id and not flashing:
+						continue
+				var border_col := Color(0.24, 0.56, 0.62, 0.50)
+				var width := 1.0
+				if controlled:
+					border_col = Color(0.24, 0.96, 0.58, 0.72)
+					width = 1.35
+				if flashing:
+					var pulse: float = 0.55 + 0.45 * sin(_anim_time * 8.0)
+					border_col = Color(1.0, 0.85, 0.25, pulse)
+					width = 2.0
+				draw_line(e["a"], e["b"], border_col, width, true)
 
 	_draw_real_political_borders()
 
@@ -1300,13 +1359,16 @@ func _draw_real_political_borders() -> void:
 
 
 func _polity_tint_color(polity: String, bloc: String, controlled: bool, explored: bool) -> Color:
+	var h_raw: int = abs(polity.hash())
+	var golden_hue: float = fmod(float(h_raw % 997) * 0.61803398875, 1.0)
 	if controlled:
-		return Color(0.16, 0.90, 0.52, 0.16)
+		var ctrl_col: Color = Color.from_hsv(golden_hue, 0.45, 0.78, 1.0).lerp(Color(0.14, 0.92, 0.56, 1.0), 0.55)
+		ctrl_col.a = 0.34
+		return ctrl_col
 	var base: Color = BLOC_COLORS.get(bloc, BLOC_COLORS["NON_ALIGNED"])
-	var h_val: int = abs(polity.hash()) % 360
-	var hue_shift: float = float(h_val) / 360.0
-	var mixed: Color = base.lerp(Color.from_hsv(hue_shift, 0.55, 0.85, 1.0), 0.35)
-	mixed.a = 0.11 if explored else 0.055
+	var polity_col: Color = Color.from_hsv(golden_hue, 0.72, 0.78, 1.0)
+	var mixed: Color = polity_col.lerp(base, 0.18)
+	mixed.a = 0.28 if explored else 0.16
 	return mixed
 
 

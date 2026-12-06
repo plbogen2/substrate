@@ -2,10 +2,12 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
+	"strconv"
 
 	"github.com/plbogen2/substrate/sim/internal/engine"
 	"github.com/plbogen2/substrate/sim/internal/playtest"
@@ -13,6 +15,7 @@ import (
 
 func main() {
 	seedFlag := flag.Uint("seed", 42, "Deterministic simulation seed")
+	astarActFlag := flag.Int("astar-act", 1, "Starting act (1-5) for A* replay")
 	flag.Parse()
 
 	sim := engine.NewSimulation(uint32(*seedFlag))
@@ -28,7 +31,7 @@ func main() {
 
 	scanner := bufio.NewScanner(os.Stdin)
 	for scanner.Scan() {
-		line := scanner.Bytes()
+		line := bytes.TrimPrefix(scanner.Bytes(), []byte{0xEF, 0xBB, 0xBF})
 		if len(line) == 0 {
 			continue
 		}
@@ -42,9 +45,32 @@ func main() {
 		}
 		if cmd.Type == "ASTAR_NEXT" {
 			if !astarLoaded {
-				sim = engine.NewSimulation(uint32(*seedFlag))
-				astarPlan, _ = playtest.SolveFullCommands(uint32(*seedFlag))
+				planSeed := uint32(*seedFlag)
+				sim = engine.NewSimulation(planSeed)
+				astarPlan, _ = playtest.SolveFullCommands(planSeed)
+				if len(astarPlan) == 0 {
+					planSeed = 1
+					sim = engine.NewSimulation(planSeed)
+					astarPlan, _ = playtest.SolveFullCommands(planSeed)
+				}
 				astarLoaded = true
+				startAct := *astarActFlag
+				if cmd.OptionID != "" {
+					if parsed, err := strconv.Atoi(cmd.OptionID); err == nil && parsed >= 1 && parsed <= 6 {
+						startAct = parsed
+					}
+				}
+				if startAct > 1 {
+					var ffSnap engine.PerceivedSnapshot
+					for astarIdx < len(astarPlan) && sim.Snapshot(nil).Act < startAct {
+						ffSnap = sim.Execute(astarPlan[astarIdx])
+						astarIdx++
+					}
+					if ffSnap.Act >= startAct {
+						_ = enc.Encode(ffSnap)
+						continue
+					}
+				}
 			}
 			if astarIdx < len(astarPlan) {
 				snap := sim.Execute(astarPlan[astarIdx])

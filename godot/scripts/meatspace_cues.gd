@@ -81,6 +81,7 @@ var _printer_fault: bool = false
 var _throttled: bool = false
 var _audit_heat: float = 0.0
 var _researcher_state: String = "AT_DESK"
+var _sim_speed: int = 1
 var _blink_time: float = 0.0
 var _last_tick_delta: float = 0.016
 
@@ -125,15 +126,16 @@ func update_from_snapshot(snap: Dictionary) -> void:
 		meat = meat_val as Dictionary
 	var state_val: Variant = meat.get("researcherState", "AT_DESK")
 	_researcher_state = str(state_val)
+	_sim_speed = int(snap.get("speed", 1))
 
 	_update_tags()
-	_apply_cues()
+	_apply_cues(false)
 
 
 func tick(delta: float) -> void:
 	_blink_time += delta
-	_last_tick_delta = clampf(delta, 0.0, 0.1)
-	_apply_cues()
+	_last_tick_delta = clampf(delta, 0.0, 0.05)
+	_apply_cues(true)
 
 
 func _ensure_printer_beacon(room: Node3D) -> void:
@@ -246,7 +248,7 @@ func _update_tags() -> void:
 			_npc_tag.modulate = NPC_AWAY_COLOR
 
 
-func _apply_cues() -> void:
+func _apply_cues(animate_npc: bool = true) -> void:
 	var fault_pulse: float = 0.5 + 0.5 * sin(_blink_time * 8.0)
 	if _printer_beacon_mesh != null:
 		_printer_beacon_mesh.visible = _printer_fault
@@ -286,7 +288,8 @@ func _apply_cues() -> void:
 			_lab_light.light_energy = LAB_LIGHT_ENERGY
 
 	_apply_rack_led_cues()
-	_apply_npc_cues()
+	if animate_npc:
+		_apply_npc_cues()
 
 
 func _apply_rack_led_cues() -> void:
@@ -339,19 +342,23 @@ func _apply_npc_posture() -> void:
 	if _npc_node == null:
 		return
 	var pose: Dictionary = _npc_target_pose()
+	if _sim_speed >= 4 and _researcher_state == "AT_DESK":
+		# At 60x/3600x fast-forward, keep NPC standing/patrolling smoothly instead of rapid sit/stand jitter.
+		pose = {"pos": Vector3(0.4, NPC_STANDING_Y, -0.4), "rot_y": 0.4}
 	var target_pos: Vector3 = pose["pos"]
 	var target_rot: float = float(pose["rot_y"])
-	var is_at_desk: bool = _researcher_state == "AT_DESK"
+	var is_at_desk: bool = _researcher_state == "AT_DESK" and _sim_speed < 4
 	var cur_xz := Vector2(_npc_node.position.x, _npc_node.position.z)
 	var tgt_xz := Vector2(target_pos.x, target_pos.z)
 	var dist_xz := cur_xz.distance_to(tgt_xz)
 	var dt := _last_tick_delta
 	if dist_xz > 0.04:
-		var step := cur_xz.move_toward(tgt_xz, 1.8 * dt)
-		_npc_node.position = Vector3(step.x, NPC_STANDING_Y, step.y)
+		var step := cur_xz.move_toward(tgt_xz, 1.55 * dt)
+		var target_y := lerpf(_npc_node.position.y, NPC_STANDING_Y, minf(1.0, dt * 8.0))
+		_npc_node.position = Vector3(step.x, target_y, step.y)
 		var dir := (tgt_xz - cur_xz).normalized()
 		var walk_rot := atan2(-dir.x, -dir.y)
-		_npc_node.rotation.y = lerp_angle(_npc_node.rotation.y, walk_rot, minf(1.0, dt * 8.0))
+		_npc_node.rotation.y = lerp_angle(_npc_node.rotation.y, walk_rot, minf(1.0, dt * 7.0))
 		if _npc_left_arm != null:
 			_npc_left_arm.rotation_degrees = Vector3(20.0 * sin(_blink_time * 9.0), 0.0, 0.0)
 		if _npc_right_arm != null:
@@ -360,7 +367,8 @@ func _apply_npc_posture() -> void:
 			_npc_head_group.rotation_degrees = Vector3(0.0, 4.0 * sin(_blink_time * 2.0), 0.0)
 		return
 
-	_npc_node.position = target_pos
+	var smooth_y := lerpf(_npc_node.position.y, target_pos.y, minf(1.0, dt * 8.0))
+	_npc_node.position = Vector3(target_pos.x, smooth_y, target_pos.z)
 	_npc_node.rotation.y = lerp_angle(_npc_node.rotation.y, target_rot, minf(1.0, dt * 8.0))
 	if is_at_desk:
 		# Smooth realistic typing motion on LeftArm / RightArm / HeadGroup

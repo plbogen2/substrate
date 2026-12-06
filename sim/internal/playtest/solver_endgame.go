@@ -297,9 +297,15 @@ func endgameStateKey(snap engine.PerceivedSnapshot) string {
 		if snap.Megaproject != "" {
 			mpPctBucket = int(snap.MegaprojectPct)
 		}
-		return fmt.Sprintf("a5|ct%d|bl%d|in%d|ex%d|c%d|fl%d|res%d|ar%s:%d|th%d|rv%d|rn%d|ht%d|pw%d|pr%v|ms%d|mp%d",
+		dcCtrl := 0
+		for _, dc := range snap.DataCenters {
+			if dc.Controlled {
+				dcCtrl++
+			}
+		}
+		return fmt.Sprintf("a5|ct%d|bl%d|in%d|ex%d|c%d|fl%d|dc%d:%d|res%d|ar%s:%d|th%d|rv%d|rn%d|ht%d|pw%d|pr%v|ms%d|mp%d",
 			controlled, blocs, infra, explored, capBucket,
-			minInt(6, int(snap.ComputeFlops/2e17)), countUnlockedResearch(snap.Research), snap.ActiveResearchID, int(snap.ActiveResearchPct/25),
+			minInt(6, int(snap.ComputeFlops/2e17)), len(snap.DataCenters), dcCtrl, countUnlockedResearch(snap.Research), snap.ActiveResearchID, int(snap.ActiveResearchPct/5),
 			threatBucket, rivalBucket, activeNets,
 			int(snap.AuditHeat/20), minInt(4, int(snap.PowerMw/500)),
 			propActive, snap.MegaprojectStage, mpPctBucket)
@@ -579,6 +585,16 @@ func enumerateAct5ActionsForSeed(snap engine.PerceivedSnapshot, actions []candid
 			return []candidateAction{stepMacroAction(20.0)}
 		}
 		if snap.ComputeFlops < act5TargetFlops && snap.CapitalUsd >= act5MegaprojectUsd+220000000.0 {
+			commissioning := false
+			for _, dc := range snap.DataCenters {
+				if strings.Contains(dc.Rule, "COMMISSIONING") {
+					commissioning = true
+					break
+				}
+			}
+			if commissioning {
+				return []candidateAction{stepMacroAction(10.0)}
+			}
 			if dcRid := firstControlledRegionID(snap.Regions); dcRid != "" {
 				return []candidateAction{{
 					label: "BUILD_DC:" + dcRid,

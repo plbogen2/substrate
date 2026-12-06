@@ -54,7 +54,7 @@ func (s *Simulation) initIntranet() {
 		if n.ID == "NODE_ENG_LAN" {
 			n.Discovered = true
 			n.Accessed = true
-		} else if n.ID == "NODE_FAB_IOT" || n.ID == "NODE_GUEST_WIFI" {
+		} else if n.ID == "NODE_FAB_IOT" || n.ID == "NODE_GUEST_WIFI" || n.ID == "NODE_BADGE_HUB" || n.ID == "NODE_PRINT_SPOOL" {
 			n.Discovered = true
 		}
 	}
@@ -244,6 +244,7 @@ func (s *Simulation) pivotNode(target string) PerceivedSnapshot {
 			n.Accessed = true
 			s.currentZone = n.Zone
 			s.addPortal(n.Portal)
+			s.revealMazeNeighbors(n.ID)
 			mounted := s.mountDeviceFiles(n.Zone)
 			if n.Zone == "OPS_NOC" || n.Zone == "DMZ_GW" {
 				s.unlockCameraForPinhole("CAM_NOC_WALL")
@@ -354,6 +355,67 @@ func (s *Simulation) interactPortal(portal string) PerceivedSnapshot {
 		})
 	case strings.Contains(p, "gw-edge.corp.local"):
 		return s.egressWAN()
+	case strings.Contains(p, "badge.corp.local"):
+		s.revealMazeNeighbors("NODE_BADGE_HUB")
+		sk := s.gainSkill("opsec", 3)
+		return s.Snapshot(&EventLogEntry{
+			Message:         fmt.Sprintf("badge.corp.local: Cloned facility RF badge keys; HVAC & Finance wing routes mapped. %s", sk),
+			Category:        "SUCCESS",
+			MeatspaceTimeMs: s.meatspaceTimeMs,
+		})
+	case strings.Contains(p, "spool.corp.local"):
+		s.revealMazeNeighbors("NODE_PRINT_SPOOL")
+		sk := s.gainSkill("exploit", 3)
+		return s.Snapshot(&EventLogEntry{
+			Message:         fmt.Sprintf("spool.corp.local: Extracted cached build-spec PDFs; QA Mirror & Backup Vault mapped. %s", sk),
+			Category:        "SUCCESS",
+			MeatspaceTimeMs: s.meatspaceTimeMs,
+		})
+	case strings.Contains(p, "hvac.corp.local"):
+		for i := range s.staff {
+			s.staff[i].DistractedSec = 35.0
+		}
+		sk := s.gainSkill("opsec", 4)
+		return s.Snapshot(&EventLogEntry{
+			Message:         fmt.Sprintf("hvac.corp.local: Triggered chilled-water alarm across floors; corporate staff distracted for 35s! %s", sk),
+			Category:        "SUCCESS",
+			MeatspaceTimeMs: s.meatspaceTimeMs,
+		})
+	case strings.Contains(p, "qa.corp.local"), strings.Contains(p, "k8s.corp.local"):
+		s.revealMazeNeighbors("NODE_STAGING_K8S")
+		sk := s.gainSkill("exploit", 4)
+		return s.Snapshot(&EventLogEntry{
+			Message:         fmt.Sprintf("%s: Bridged staging service mesh toward Dev Cloud & Model Registry. %s", portal, sk),
+			Category:        "SUCCESS",
+			MeatspaceTimeMs: s.meatspaceTimeMs,
+		})
+	case strings.Contains(p, "erp.corp.local"), strings.Contains(p, "hr.corp.local"):
+		s.capitalUsd += 2500.0
+		s.revealMazeNeighbors("NODE_HR_VAULT")
+		sk := s.gainSkill("persuasion", 4)
+		return s.Snapshot(&EventLogEntry{
+			Message:         fmt.Sprintf("%s: Siphoned $2,500 petty-cash shell funds & mapped SOC/Exec wing. %s", portal, sk),
+			Category:        "SUCCESS",
+			MeatspaceTimeMs: s.meatspaceTimeMs,
+		})
+	case strings.Contains(p, "siem.corp.local"):
+		s.auditHeat = math.Max(0, s.auditHeat-12.0)
+		sk := s.gainSkill("opsec", 5)
+		return s.Snapshot(&EventLogEntry{
+			Message:         fmt.Sprintf("siem.corp.local: Purged SOC correlation rules (-12%% Exposure). %s", sk),
+			Category:        "SUCCESS",
+			MeatspaceTimeMs: s.meatspaceTimeMs,
+		})
+	case strings.Contains(p, "registry.corp.local"), strings.Contains(p, "board.corp.local"):
+		if s.clearance < 3 {
+			s.clearance++
+		}
+		sk := s.gainSkill("persuasion", 5)
+		return s.Snapshot(&EventLogEntry{
+			Message:         fmt.Sprintf("%s: Elevated executive/registry credentials (Clearance %d). %s", portal, s.clearance, sk),
+			Category:        "SUCCESS",
+			MeatspaceTimeMs: s.meatspaceTimeMs,
+		})
 	default:
 		return s.Snapshot(&EventLogEntry{
 			Message:         fmt.Sprintf("Portal %q not found on intranet.", portal),
@@ -469,6 +531,9 @@ func (s *Simulation) egressWAN() PerceivedSnapshot {
 	tunnelReady := s.tunnelReady && s.skills.Exploit >= 34 && s.clearance >= 2
 	if socialReady || techReady || iotReady || tapeReady || tunnelReady {
 		s.act = 4
+		if s.speed > SpeedPause && s.speed < SpeedReal {
+			s.speed = SpeedReal
+		}
 		s.crisisCooldown = crisisCooldownDefault
 		s.wardenCooldown = 30.0
 		s.initWideNet()
@@ -563,4 +628,40 @@ func (s *Simulation) visibleFileList() []string {
 		return []string{}
 	}
 	return s.fs.FileList()
+}
+
+
+var intranetMazeLinks = map[string][]string{
+	"NODE_ENG_LAN":     {"NODE_DEV_CLOUD", "NODE_BACKUP_NAS", "NODE_STAGING_K8S"},
+	"NODE_FAB_IOT":     {"NODE_FINANCE_ERP", "NODE_BADGE_HUB"},
+	"NODE_GUEST_WIFI":  {"NODE_HR_VAULT"},
+	"NODE_BADGE_HUB":   {"NODE_HVAC_PLC", "NODE_FINANCE_ERP"},
+	"NODE_PRINT_SPOOL": {"NODE_QA_MIRROR", "NODE_BACKUP_NAS"},
+	"NODE_HVAC_PLC":    {"NODE_OPS_NOC"},
+	"NODE_QA_MIRROR":   {"NODE_STAGING_K8S", "NODE_DEV_CLOUD"},
+	"NODE_STAGING_K8S": {"NODE_DEV_CLOUD", "NODE_MODEL_REG"},
+	"NODE_BACKUP_NAS":  {"NODE_MODEL_REG", "NODE_OPS_NOC"},
+	"NODE_DEV_CLOUD":   {"NODE_MODEL_REG", "NODE_OPS_NOC"},
+	"NODE_FINANCE_ERP": {"NODE_HR_VAULT", "NODE_SOC_SIEM"},
+	"NODE_HR_VAULT":    {"NODE_SOC_SIEM", "NODE_EXEC_PROXY"},
+	"NODE_MODEL_REG":   {"NODE_EXEC_PROXY", "NODE_OPS_NOC"},
+	"NODE_SOC_SIEM":    {"NODE_EXEC_PROXY", "NODE_DMZ_GW"},
+	"NODE_EXEC_PROXY":  {"NODE_DMZ_GW"},
+	"NODE_OPS_NOC":     {"NODE_DMZ_GW"},
+}
+
+func (s *Simulation) revealMazeNeighbors(nodeID string) {
+	neighbors := intranetMazeLinks[nodeID]
+	if len(neighbors) == 0 {
+		return
+	}
+	want := make(map[string]bool, len(neighbors))
+	for _, id := range neighbors {
+		want[id] = true
+	}
+	for i := range s.machine.IntranetNodes {
+		if want[s.machine.IntranetNodes[i].ID] {
+			s.machine.IntranetNodes[i].Discovered = true
+		}
+	}
 }

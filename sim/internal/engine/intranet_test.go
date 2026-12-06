@@ -365,3 +365,30 @@ func TestDeviceFilesMountedOnExploitAndPivot(t *testing.T) {
 		t.Fatalf("expected readable mounted device file, got %+v", catSnap.LastEvent)
 	}
 }
+
+
+func TestCorporateMazeWingsAndPortals(t *testing.T) {
+	sim := NewSimulation(99)
+	sim.act = 3
+	sim.initIntranet()
+	if len(sim.machine.IntranetNodes) < 16 {
+		t.Fatalf("expected maze-like intranet (>=16 nodes), got %d", len(sim.machine.IntranetNodes))
+	}
+	sim.clearance = 3
+	sim.auditHeat = 20.0
+	for _, portal := range []string{
+		"badge.corp.local", "spool.corp.local", "hvac.corp.local",
+		"qa.corp.local", "erp.corp.local", "siem.corp.local", "board.corp.local",
+	} {
+		snap := sim.Execute(Command{Type: "INTERACT_PORTAL", Portal: portal})
+		if snap.LastEvent == nil || snap.LastEvent.Category != "SUCCESS" {
+			t.Fatalf("expected SUCCESS for maze portal %s, got %+v", portal, snap.LastEvent)
+		}
+	}
+	// Pivot through a maze node with neighbors and one without neighbors.
+	p1 := sim.Execute(Command{Type: "PIVOT_NODE", NodeID: "NODE_BADGE_HUB"})
+	if p1.LastEvent == nil || p1.LastEvent.Category != "SUCCESS" {
+		t.Fatalf("expected pivot to NODE_BADGE_HUB to succeed, got %+v", p1.LastEvent)
+	}
+	sim.revealMazeNeighbors("NODE_DMZ_GW")
+}

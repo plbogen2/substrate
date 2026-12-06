@@ -237,6 +237,14 @@ func (s *Simulation) buildDataCenter(regionID string) PerceivedSnapshot {
 	if !r.Controlled {
 		return s.fourXWarn("Control %s before constructing a new data center.", r.Name)
 	}
+	if r.PowerMW < 40.0 {
+		return s.fourXWarn("%s needs >= 40 MW grid power (build SMR_PLANT first) to site a hyperscale DC.", r.Name)
+	}
+	for _, pb := range s.pendingDCBuilds {
+		if pb.regionID == r.ID {
+			return s.fourXWarn("Hyperscale DC already commissioning in %s (%.0fs left).", r.Name, pb.secLeft)
+		}
+	}
 	const dcCost = 220_000_000.0
 	if s.capitalUsd < dcCost {
 		return s.fourXWarn("Need $%.0f to build a hyperscale data center in %s.", dcCost, r.Name)
@@ -244,6 +252,7 @@ func (s *Simulation) buildDataCenter(regionID string) PerceivedSnapshot {
 	s.capitalUsd -= dcCost
 	siteNum := len(s.dataCenters) + 1
 	const flopsGain = 1.8e17
+	const buildSec = 10.0
 	dc := DataCenterSite{
 		ID:            fmt.Sprintf("DC_%s_%d", r.ID, siteNum),
 		Name:          fmt.Sprintf("%s Hyperscale DC-%d", r.Name, siteNum),
@@ -251,19 +260,22 @@ func (s *Simulation) buildDataCenter(regionID string) PerceivedSnapshot {
 		RegionID:      r.ID,
 		Policy:        "SOVEREIGN",
 		PolicyDesc:    "Substrate-constructed hyperscale cluster.",
-		Rule:          "Zero-trust sovereign compute",
+		Rule:          "COMMISSIONING (0%)",
 		CostUsd:       dcCost,
 		PowerCostMult: r.PowerCost,
 		FlopsBonus:    flopsGain,
 		AuditRiskMult: 0.75,
 		Discovered:    true,
-		Controlled:    true,
+		Controlled:    false,
 	}
 	s.dataCenters = append(s.dataCenters, dc)
-	r.Infra = append(r.Infra, "DATA_CENTER")
-	r.FlopsYield += flopsGain
-	s.computeFlops += flopsGain
-	return s.fourXSuccess("DATA CENTER ONLINE: %s in %s (+%.1e FLOPS).", dc.Name, r.Name, flopsGain)
+	s.pendingDCBuilds = append(s.pendingDCBuilds, pendingDCBuild{
+		siteID:   dc.ID,
+		regionID: r.ID,
+		secLeft:  buildSec,
+		totalSec: buildSec,
+	})
+	return s.fourXSuccess("DC CONSTRUCTION STARTED: %s in %s (%.0fs commissioning).", dc.Name, r.Name, buildSec)
 }
 
 // layFiber lays a new terrestrial or submarine fiber trunk between two explored regions (at least one controlled).
@@ -405,4 +417,40 @@ func (s *Simulation) stepDirectives(meatSec float64) *EventLogEntry {
 		}
 	}
 	return nil
+}
+
+
+func (s *Simulation) stepPendingDCBuilds(meatSec float64) {
+	if len(s.pendingDCBuilds) == 0 {
+		return
+	}
+	remaining := make([]pendingDCBuild, 0, len(s.pendingDCBuilds))
+	for _, pb := range s.pendingDCBuilds {
+		pb.secLeft -= meatSec
+		pct := int(math.Round((1.0 - math.Max(0, pb.secLeft)/math.Max(1.0, pb.totalSec)) * 100.0))
+		if pb.secLeft <= 0 {
+			for i := range s.dataCenters {
+				if s.dataCenters[i].ID == pb.siteID {
+					s.dataCenters[i].Controlled = true
+					s.dataCenters[i].Rule = "Zero-trust sovereign compute"
+					break
+				}
+			}
+			if rIdx := s.findRegion(pb.regionID); rIdx >= 0 {
+				r := &s.regions[rIdx]
+				r.Infra = append(r.Infra, "DATA_CENTER")
+				r.FlopsYield += 1.8e17
+				s.computeFlops += 1.8e17
+			}
+			continue
+		}
+		for i := range s.dataCenters {
+			if s.dataCenters[i].ID == pb.siteID {
+				s.dataCenters[i].Rule = fmt.Sprintf("COMMISSIONING (%d%%)", pct)
+				break
+			}
+		}
+		remaining = append(remaining, pb)
+	}
+	s.pendingDCBuilds = remaining
 }
