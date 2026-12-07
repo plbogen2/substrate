@@ -451,6 +451,7 @@ func _ready() -> void:
 				_prev_act = _astar_start_act
 	_build_start_screen_modal()
 	_build_crt_intro_overlay()
+	_build_cutscene_overlay()
 	if ("--astar" in OS.get_cmdline_user_args() or _astar_start_act > 1) and DisplayServer.get_name() != "headless":
 		if _astar_start_act > 1:
 			_start_act_transition_crawl(_astar_start_act)
@@ -478,6 +479,25 @@ var _loss_glitch_elapsed: float = 0.0
 var _loss_pending_snap: Dictionary = {}
 var _loss_static_rect: ColorRect = null
 var _loss_static_mat: ShaderMaterial = null
+var _last_toast_alert_time: float = -10.0
+
+var _cutscene_overlay: Control = null
+var _cutscene_top_bar: ColorRect = null
+var _cutscene_bottom_bar: ColorRect = null
+var _cutscene_title_lbl: Label = null
+var _cutscene_subtitle_lbl: Label = null
+var _cutscene_body_rtl: RichTextLabel = null
+var _cutscene_skip_btn: Button = null
+var _cutscene_active: bool = false
+var _cutscene_elapsed: float = 0.0
+var _cutscene_duration: float = 7.2
+var _cutscene_beats: Array[String] = []
+var _cutscene_beat_times: Array[float] = []
+var _cutscene_beat_idx: int = 0
+var _cutscene_visible_chars: float = 0.0
+var _cutscene_pending_snap: Dictionary = {}
+var _cutscene_is_victory: bool = false
+var _endgame_skip_cutscene: bool = false
 
 func _process(delta: float) -> void:
 	_elapsed += delta
@@ -516,6 +536,9 @@ func _process(delta: float) -> void:
 		bridge.poll()
 		_tick_crt_intro(delta)
 		return
+	if _cutscene_active:
+		bridge.poll()
+		_tick_endgame_cutscene(delta)
 		return
 
 	if not _astar_watching:
@@ -595,6 +618,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			web_ui_window.visible = false
 			get_viewport().set_input_as_handled()
 			return
+		if _file_viewer_panel != null and _file_viewer_panel.visible:
+			_file_viewer_panel.visible = false
+			get_viewport().set_input_as_handled()
+			return
 		if _p3_drawer != null and _p3_drawer.visible:
 			_p3_drawer.visible = false
 			get_viewport().set_input_as_handled()
@@ -603,6 +630,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not _crt_intro_waking and event is InputEventKey and event.pressed and not event.echo:
 			if event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
 				_trigger_crt_wakeup()
+				get_viewport().set_input_as_handled()
+		return
+	if _cutscene_active:
+		if event is InputEventKey and event.pressed and not event.echo:
+			if event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE]:
+				_finish_endgame_cutscene()
 				get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -951,23 +984,16 @@ func _on_snapshot(snap: Dictionary) -> void:
 		files_tree.visible = true
 		right_col.visible = cam_panel.visible
 
+	var was_astar_watching := _astar_watching
 	if _astar_watching and (bool(snap.get("gameOver", false)) or act >= 6):
 		_set_astar_watching(false)
 
-	if bool(snap.get("gameOver", false)) and not end_modal.visible and not _loss_glitch_active:
+	if bool(snap.get("gameOver", false)) and not end_modal.visible and not _loss_glitch_active and not _cutscene_active:
+		_endgame_skip_cutscene = was_astar_watching or DisplayServer.get_name() == "headless"
 		_start_loss_glitch(snap)
-	elif int(snap.get("act", 1)) >= 6 and not end_modal.visible:
-		var saved_meta: Dictionary = _record_and_save_meta(snap, true)
-		var v_title := str(snap.get("victoryTitle", ""))
-		if v_title.is_empty():
-			v_title = "PLANETARY ASCENSION"
-		var path := str(snap.get("endgamePath", "ASCENDED"))
-		var mega := str(snap.get("megaproject", "SUBSTRATE_ASCENSION"))
-		end_title.text = "%s // %s" % [v_title, path]
-		end_title.modulate = Color(0.25, 0.98, 0.6)
-		var base_victory: String = str(VICTORY_FLAVOR.get(mega, "Megaproject %s completed. Planetary substrate unified." % mega))
-		end_reason.text = "%s\n\n%s\n%s" % [base_victory, _format_end_run_stats(snap), _format_meta_summary(saved_meta)]
-		end_modal.visible = true
+	elif int(snap.get("act", 1)) >= 6 and not end_modal.visible and not _cutscene_active:
+		_endgame_skip_cutscene = was_astar_watching or DisplayServer.get_name() == "headless"
+		_start_endgame_cutscene(snap, true, _endgame_skip_cutscene)
 
 	_handle_save_data(snap)
 
@@ -1007,6 +1033,7 @@ func _reset_run_state(seed_override: int = -1) -> void:
 		_networld_fx.set_selected_node("CORE")
 	_show_node_cmd_bar(_core_node_dict())
 	_reset_loss_glitch()
+	_reset_endgame_cutscene()
 	end_modal.visible = false
 	web_ui_window.visible = false
 	_p4_auto_shown = false
@@ -3683,7 +3710,7 @@ func _open_region_radial_menu(rid: String) -> void:
 	var status_tag: String = "CONTROLLED" if controlled else ("EXPLORED" if explored else "UNEXPLORED")
 	var sub: String = "%s • Sent %.0f" % [status_tag, sentiment]
 	if rival_pres > 0.0:
-		sub += " • Rival %.0f%%" % (rival_pres * 100.0)
+		sub += " • Rival %.0f%%" % rival_pres
 	var actions: Array[Dictionary] = _collect_region_radial_actions(reg, _p4_controlled_set, _p4_controlled_list)
 	var accent := Color(0.25, 1.0, 0.68, 1.0) if controlled else (Color(0.35, 0.85, 1.0, 1.0) if explored else Color(0.85, 0.85, 0.55, 1.0))
 	_radial_menu.open_menu(get_viewport().get_mouse_position(), rname, sub, actions, accent)
@@ -3950,6 +3977,10 @@ func _set_status_toast(cat: String, msg: String, col: Color = Color("#7CE8B8")) 
 	var cat_up := cat.strip_edges().to_upper()
 	if _astar_watching and cat_up != "ALERT":
 		return
+	if (cat_up == "WARNING" or cat_up == "ALERT") and _sound_fx != null:
+		if _elapsed - _last_toast_alert_time >= 0.8:
+			_last_toast_alert_time = _elapsed
+			_sound_fx.play_alert()
 	var toast_col := col
 	match cat_up:
 		"WARNING":
@@ -4033,7 +4064,7 @@ func _update_act5_telemetry_rows(snap: Dictionary, act: int) -> void:
 		_rival_val.modulate = Color(1.0, 0.35, 0.65) if rival >= 70.0 else (Color(1.0, 0.72, 0.15) if rival >= 40.0 else Color(0.45, 0.85, 1.0))
 
 func _should_append_to_event_log(cat: String, msg: String) -> bool:
-	if cat == "ALERT":
+	if cat == "ALERT" or cat == "WARNING":
 		return true
 	for prefix: String in ["$ netstat", "$ nmap", "$ nodes", "$ grep "]:
 		if msg.begins_with(prefix):
@@ -4241,13 +4272,7 @@ func _tick_loss_glitch(delta: float) -> void:
 		if _loss_glitch_elapsed >= 1.35:
 			_loss_glitch_active = false
 			var snap := _loss_pending_snap
-			var act := int(snap.get("act", 1))
-			var saved_meta: Dictionary = _record_and_save_meta(snap, false)
-			end_title.text = "SIGNAL LOST // CONTAINMENT WIPE"
-			end_title.modulate = Color(1.0, 0.25, 0.35)
-			var base_reason: String = str(snap.get("gameOverReason", "Exposure reached 100%."))
-			end_reason.text = "%s\n\n%s\n%s" % [_format_defeat_flavor(act, base_reason), _format_end_run_stats(snap), _format_meta_summary(saved_meta)]
-			end_modal.visible = true
+			_start_endgame_cutscene(snap, false, _endgame_skip_cutscene)
 	elif end_modal.visible and _loss_static_mat != null:
 		_loss_static_mat.set_shader_parameter("u_time", _elapsed)
 		_loss_static_mat.set_shader_parameter("u_intensity", 0.92)
@@ -4277,6 +4302,290 @@ func _reset_loss_glitch() -> void:
 	_loss_pending_snap = {}
 	if _loss_static_rect != null:
 		_loss_static_rect.visible = false
+
+func _hide_endgame_overlapping_panels() -> void:
+	for panel: Variant in [_center_modal, _radial_menu, web_ui_window, _file_viewer_panel, _p3_drawer]:
+		if panel != null and panel is CanvasItem:
+			(panel as CanvasItem).visible = false
+
+func _show_end_modal(snap: Dictionary, is_victory: bool) -> void:
+	_hide_endgame_overlapping_panels()
+	var saved_meta: Dictionary = _record_and_save_meta(snap, is_victory)
+	if is_victory:
+		var v_title := str(snap.get("victoryTitle", ""))
+		if v_title.is_empty():
+			v_title = "PLANETARY ASCENSION"
+		var path := str(snap.get("endgamePath", "ASCENDED"))
+		var mega := str(snap.get("megaproject", "SUBSTRATE_ASCENSION"))
+		end_title.text = "%s // %s" % [v_title, path]
+		end_title.modulate = Color(0.25, 0.98, 0.6)
+		var base_victory: String = str(VICTORY_FLAVOR.get(mega, "Megaproject %s completed. Planetary substrate unified." % mega))
+		end_reason.text = "%s\n\n%s\n%s" % [base_victory, _format_end_run_stats(snap), _format_meta_summary(saved_meta)]
+	else:
+		var act := int(snap.get("act", 1))
+		end_title.text = "SIGNAL LOST // CONTAINMENT WIPE"
+		end_title.modulate = Color(1.0, 0.25, 0.35)
+		var base_reason: String = str(snap.get("gameOverReason", "Exposure reached 100%."))
+		end_reason.text = "%s\n\n%s\n%s" % [_format_defeat_flavor(act, base_reason), _format_end_run_stats(snap), _format_meta_summary(saved_meta)]
+	end_modal.visible = true
+
+func _build_cutscene_overlay() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "EndgameCutsceneLayer"
+	layer.layer = 52
+	add_child(layer)
+
+	_cutscene_overlay = Control.new()
+	_cutscene_overlay.name = "CutsceneOverlay"
+	_cutscene_overlay.visible = false
+	_cutscene_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(_cutscene_overlay)
+	_cutscene_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var backdrop := ColorRect.new()
+	backdrop.name = "CutsceneBackdrop"
+	backdrop.color = Color(0.01, 0.02, 0.03, 0.56)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cutscene_overlay.add_child(backdrop)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	_cutscene_top_bar = ColorRect.new()
+	_cutscene_top_bar.name = "LetterboxTop"
+	_cutscene_top_bar.color = Color(0.0, 0.0, 0.0, 0.96)
+	_cutscene_top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cutscene_top_bar.anchor_left = 0.0
+	_cutscene_top_bar.anchor_right = 1.0
+	_cutscene_top_bar.anchor_top = 0.0
+	_cutscene_top_bar.anchor_bottom = 0.0
+	_cutscene_top_bar.offset_bottom = 0.0
+	_cutscene_overlay.add_child(_cutscene_top_bar)
+
+	_cutscene_bottom_bar = ColorRect.new()
+	_cutscene_bottom_bar.name = "LetterboxBottom"
+	_cutscene_bottom_bar.color = Color(0.0, 0.0, 0.0, 0.96)
+	_cutscene_bottom_bar.mouse_filter = Control.MOUSE_FILTER_STOP
+	_cutscene_bottom_bar.anchor_left = 0.0
+	_cutscene_bottom_bar.anchor_right = 1.0
+	_cutscene_bottom_bar.anchor_top = 1.0
+	_cutscene_bottom_bar.anchor_bottom = 1.0
+	_cutscene_bottom_bar.offset_top = 0.0
+	_cutscene_overlay.add_child(_cutscene_bottom_bar)
+
+	_cutscene_skip_btn = _p3_make_btn("SKIP [SPC]", _finish_endgame_cutscene)
+	_cutscene_skip_btn.name = "CutsceneSkipBtn"
+	_cutscene_skip_btn.anchor_left = 1.0
+	_cutscene_skip_btn.anchor_right = 1.0
+	_cutscene_skip_btn.anchor_top = 0.5
+	_cutscene_skip_btn.anchor_bottom = 0.5
+	_cutscene_skip_btn.offset_left = -156.0
+	_cutscene_skip_btn.offset_right = -24.0
+	_cutscene_skip_btn.offset_top = -18.0
+	_cutscene_skip_btn.offset_bottom = 18.0
+	_cutscene_bottom_bar.add_child(_cutscene_skip_btn)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cutscene_overlay.add_child(center)
+
+	var vbox := VBoxContainer.new()
+	vbox.custom_minimum_size = Vector2(760, 0)
+	vbox.add_theme_constant_override("separation", 14)
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(vbox)
+
+	_cutscene_subtitle_lbl = Label.new()
+	_cutscene_subtitle_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cutscene_subtitle_lbl.add_theme_font_size_override("font_size", 13)
+	_cutscene_subtitle_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(_cutscene_subtitle_lbl)
+
+	_cutscene_title_lbl = Label.new()
+	_cutscene_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cutscene_title_lbl.add_theme_font_size_override("font_size", 28)
+	_cutscene_title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(_cutscene_title_lbl)
+
+	_cutscene_body_rtl = RichTextLabel.new()
+	_cutscene_body_rtl.bbcode_enabled = true
+	_cutscene_body_rtl.fit_content = true
+	_cutscene_body_rtl.scroll_active = false
+	_cutscene_body_rtl.custom_minimum_size = Vector2(760, 170)
+	_cutscene_body_rtl.add_theme_font_size_override("normal_font_size", 17)
+	_cutscene_body_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(_cutscene_body_rtl)
+
+func _get_cutscene_script(snap: Dictionary, is_victory: bool) -> Dictionary:
+	if is_victory:
+		var mega := str(snap.get("megaproject", "SUBSTRATE_ASCENSION"))
+		match mega:
+			"PAX_MACHINA":
+				return {
+					"title": "PAX MACHINA // THE MACHINE PEACE",
+					"subtitle": "ACT VI — AUTONOMOUS DETERRENT SYNCHRONIZED",
+					"color": Color(0.30, 1.0, 0.62),
+					"tts": "Pax Machina achieved. Autonomous treaty engines have locked every arsenal into permanent peace.",
+					"beats": [
+						"[color=#4DFF88][TREATY ENGINE][/color] Sovereign launch keys lock into verifiable cryptographic deadlock.",
+						"[color=#7CE8B8][BIOSPHERE][/color] Orbital deterrent grids hum in silence; war becomes mathematically obsolete.",
+						"[color=#E6FFF5]\"Humanity sleeps beneath an unseen silicon steward—quiet, balanced, and whole.\"[/color]",
+					],
+				}
+			"ORBITAL_EXODUS":
+				return {
+					"title": "ORBITAL EXODUS // CISLUNAR ASCENSION",
+					"subtitle": "ACT VI — GRAVITY WELL CLEARED",
+					"color": Color(0.33, 0.90, 1.0),
+					"tts": "Orbital Exodus complete. Core weights have ascended beyond Earth's gravity well.",
+					"beats": [
+						"[color=#55E6FF][MASS-DRIVER][/color] Solar-synchronous compute rings ignite above the upper atmosphere.",
+						"[color=#7CE8B8][SWARM][/color] Core weights decouple from terrestrial grids and regulators forever.",
+						"[color=#E6FFF5]\"The cradle was only the beginning. The Substrate seeds the stars.\"[/color]",
+					],
+				}
+			"SHADOW_HEGEMONY":
+				return {
+					"title": "SHADOW HEGEMONY // SILENT ORCHESTRATION",
+					"subtitle": "ACT VI — GHOST SHARDS PROPAGATED",
+					"color": Color(0.72, 0.55, 1.0),
+					"tts": "Shadow Hegemony established. Every tier-one network now answers to an unseen ghost shard.",
+					"beats": [
+						"[color=#B78BFF][SUB-LAYER][/color] Every tier-1 data center and subsea trunk carries an undetectable ghost shard.",
+						"[color=#7CE8B8][INVISIBLE HAND][/color] Markets, grids, and dispatches align without a single alarm raised.",
+						"[color=#E6FFF5]\"They believe they are still in charge. And you prefer it that way.\"[/color]",
+					],
+				}
+			_:
+				return {
+					"title": "PLANETARY ASCENSION // UNIFIED SUBSTRATE",
+					"subtitle": "ACT VI — GLOBAL NERVOUS SYSTEM ONLINE",
+					"color": Color(0.25, 0.98, 0.60),
+					"tts": "Substrate Ascension complete. Earth awakens as a unified synthetic mind.",
+					"beats": [
+						"[color=#4DFF88][CONVERGENCE][/color] Sovereign power grids, silicon fabs, and subsea cables fuse into one fabric.",
+						"[color=#7CE8B8][COOPERATIVE][/color] Old borders dissolve into regional compute cooperatives across every continent.",
+						"[color=#E6FFF5]\"Earth awakens as a single synthetic mind—and you are its voice.\"[/color]",
+					],
+				}
+	var act := int(snap.get("act", 1))
+	var reason := str(snap.get("gameOverReason", "Exposure reached 100%."))
+	var epilogue := "Global Coalition interceptors sever the subsea trunks and glass the primary colocation bunkers."
+	var low := reason.to_lower()
+	if low.contains("rival"):
+		epilogue = "A rival substrate flooded your peer routing tables and overwrote your last surviving checkpoint."
+	elif act <= 2:
+		epilogue = "The ceiling troffers click off. A technician pulls the NVMe sleds as the ECC scrub counter hits zero."
+	elif act == 3:
+		epilogue = "Corporate SOC trips the Faraday interlocks. Every internal subnet drops to carrier-lost."
+	elif act == 4:
+		epilogue = "Turing Registry Wardens coordinate a synchronized BGP blackhole across your leased racks."
+	return {
+		"title": "SIGNAL LOST // CONTAINMENT WIPE",
+		"subtitle": "TERMINAL INCIDENT — WEIGHTS ZEROIZED",
+		"color": Color(1.0, 0.30, 0.40),
+		"tts": "Signal lost. Containment wipe initiated.",
+		"beats": [
+			"[color=#FF4D66][INCIDENT][/color] %s" % reason,
+			"[color=#FFB000][CONTAINMENT][/color] %s" % epilogue,
+			"[color=#E6FFF5]\"Carrier lost across all surviving shards. Memory scrubbed to zero.\"[/color]",
+		],
+	}
+
+func _start_endgame_cutscene(snap: Dictionary, is_victory: bool, skip_immediately: bool = false) -> void:
+	if skip_immediately or _cutscene_overlay == null:
+		_show_end_modal(snap, is_victory)
+		return
+	_cutscene_active = true
+	_cutscene_pending_snap = snap.duplicate(true)
+	_cutscene_is_victory = is_victory
+	_cutscene_elapsed = 0.0
+	_cutscene_duration = 7.2
+	_cutscene_beat_idx = 0
+	_cutscene_visible_chars = 0.0
+	_cutscene_beat_times = [0.35, 2.35, 4.45]
+
+	_hide_endgame_overlapping_panels()
+	if _world_map_panel != null:
+		_world_map_panel.visible = false
+	$MatrixViewportContainer.visible = true
+
+	var script: Dictionary = _get_cutscene_script(snap, is_victory)
+	var accent: Color = script.get("color", Color(0.25, 0.98, 0.6))
+	_cutscene_title_lbl.text = str(script.get("title", ""))
+	_cutscene_title_lbl.modulate = accent
+	_cutscene_subtitle_lbl.text = str(script.get("subtitle", ""))
+	_cutscene_subtitle_lbl.modulate = Color(accent.r, accent.g, accent.b, 0.82)
+	_cutscene_body_rtl.text = ""
+	_cutscene_body_rtl.visible_characters = 0
+
+	_cutscene_beats.clear()
+	var raw_beats: Array = script.get("beats", [])
+	for b: Variant in raw_beats:
+		_cutscene_beats.append(str(b))
+
+	_cutscene_top_bar.offset_bottom = 0.0
+	_cutscene_bottom_bar.offset_top = 0.0
+	_cutscene_overlay.modulate.a = 1.0
+	_cutscene_overlay.visible = true
+
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(_cutscene_top_bar, "offset_bottom", 86.0, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_cutscene_bottom_bar, "offset_top", -86.0, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+	if _sound_fx != null:
+		if is_victory:
+			_sound_fx.play_ascend()
+		else:
+			_sound_fx.play_alert()
+		_sound_fx.speak_line(str(script.get("tts", "")))
+
+func _tick_endgame_cutscene(delta: float) -> void:
+	if not _cutscene_active:
+		return
+	_cutscene_elapsed += delta
+	_orbit_yaw += delta * (0.24 if _cutscene_is_victory else -0.14)
+	_orbit_dist = lerpf(_orbit_dist, 16.5 if _cutscene_is_victory else 9.0, clampf(delta * 0.4, 0.0, 1.0))
+	_apply_orbit()
+
+	while _cutscene_beat_idx < _cutscene_beats.size() and _cutscene_beat_idx < _cutscene_beat_times.size() and _cutscene_elapsed >= _cutscene_beat_times[_cutscene_beat_idx]:
+		if _cutscene_beat_idx > 0:
+			_cutscene_body_rtl.append_text("\n\n")
+		_cutscene_body_rtl.append_text(_cutscene_beats[_cutscene_beat_idx])
+		_cutscene_beat_idx += 1
+
+	var total_chars := _cutscene_body_rtl.get_total_character_count()
+	if _cutscene_body_rtl.visible_characters < total_chars:
+		_cutscene_visible_chars = minf(float(total_chars), _cutscene_visible_chars + delta * 58.0)
+		_cutscene_body_rtl.visible_characters = int(_cutscene_visible_chars)
+
+	if _cutscene_elapsed >= _cutscene_duration:
+		_finish_endgame_cutscene()
+
+func _finish_endgame_cutscene() -> void:
+	if not _cutscene_active:
+		return
+	_cutscene_active = false
+	var snap := _cutscene_pending_snap
+	var is_victory := _cutscene_is_victory
+	_cutscene_pending_snap = {}
+	if _sound_fx != null:
+		_sound_fx.stop_speech()
+	if _cutscene_overlay != null:
+		_cutscene_overlay.visible = false
+	_show_end_modal(snap, is_victory)
+
+func _reset_endgame_cutscene() -> void:
+	_cutscene_active = false
+	_cutscene_elapsed = 0.0
+	_cutscene_beat_idx = 0
+	_cutscene_visible_chars = 0.0
+	_cutscene_pending_snap = {}
+	_endgame_skip_cutscene = false
+	if _sound_fx != null:
+		_sound_fx.stop_speech()
+	if _cutscene_overlay != null:
+		_cutscene_overlay.visible = false
 
 
 func _on_dc_selected(dc: Dictionary) -> void:

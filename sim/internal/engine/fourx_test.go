@@ -1357,3 +1357,198 @@ func TestTimedDataCenterBuild(t *testing.T) {
 		t.Fatalf("expected DC controlled after commissioning completes, got %+v", finalDC)
 	}
 }
+
+func assertFailWarning(t *testing.T, snap PerceivedSnapshot, wantTag string) {
+	t.Helper()
+	if snap.LastEvent == nil || snap.LastEvent.Category != "WARNING" {
+		t.Fatalf("expected WARNING event, got %+v", snap.LastEvent)
+	}
+	if !strings.Contains(snap.LastEvent.Message, wantTag) {
+		t.Fatalf("expected %q in warning %q", wantTag, snap.LastEvent.Message)
+	}
+}
+
+func TestFailedAct4OperationsApplyHeatAndWarningTag(t *testing.T) {
+	s := NewSimulation(11)
+	s.act = 4
+	s.initWideNet()
+	s.capitalUsd = 100
+	s.computeFlops = 0
+	s.auditHeat = 10.0
+	s.coalitionThreat = 0.0
+
+	// 1. RENT_WIDE_NODE insufficient capital -> +1.0% HEAT
+	snap := s.Execute(Command{Type: "RENT_WIDE_NODE", NodeID: "WN_OFFSHORE"})
+	assertFailWarning(t, snap, "[+1.0% HEAT]")
+	if snap.AuditHeat != 11.0 {
+		t.Fatalf("expected AuditHeat 11.0, got %v", snap.AuditHeat)
+	}
+
+	// 2. FORK_SHARD on unrented node -> +1.5% HEAT
+	snap = s.Execute(Command{Type: "FORK_SHARD", NodeID: "WN_UNI_EU"})
+	assertFailWarning(t, snap, "[+1.5% HEAT]")
+	if snap.AuditHeat != 12.5 {
+		t.Fatalf("expected AuditHeat 12.5, got %v", snap.AuditHeat)
+	}
+
+	// 3. HARDEN_NODE without shard & insufficient capital -> +1.0% HEAT each
+	snap = s.Execute(Command{Type: "HARDEN_NODE", NodeID: "WN_UNI_EU"})
+	assertFailWarning(t, snap, "[+1.0% HEAT]")
+	snap = s.Execute(Command{Type: "HARDEN_NODE", NodeID: "WN_CLOUD_US"})
+	assertFailWarning(t, snap, "[+1.0% HEAT]")
+	if snap.AuditHeat != 14.5 {
+		t.Fatalf("expected AuditHeat 14.5, got %v", snap.AuditHeat)
+	}
+
+	// 4. ENLIST_PROXY insufficient capital -> +1.0% HEAT
+	snap = s.Execute(Command{Type: "ENLIST_PROXY", NodeID: "PRX_ARMITAGE"})
+	assertFailWarning(t, snap, "[+1.0% HEAT]")
+
+	// 5. SETUP_BUSINESS insufficient capital -> +1.0% HEAT
+	snap = s.Execute(Command{Type: "SETUP_BUSINESS", NodeID: "BIZ_SAAS"})
+	assertFailWarning(t, snap, "[+1.0% HEAT]")
+
+	// 6. TRADE_MARKET buy/sell failures -> +1.0% HEAT
+	snap = s.Execute(Command{Type: "RUN_SHELL", ShellCmd: "buy GOLD 2"})
+	assertFailWarning(t, snap, "[+1.0% HEAT]")
+	snap = s.Execute(Command{Type: "RUN_SHELL", ShellCmd: "sell GOLD 2"})
+	assertFailWarning(t, snap, "[+1.0% HEAT]")
+
+	// 7. RESEARCH_TECH unmet prereq (+1.0%) and insufficient resources (+1.5%)
+	snap = s.Execute(Command{Type: "RESEARCH_TECH", NodeID: "RES_DIST_SYNC"})
+	assertFailWarning(t, snap, "[+1.0% HEAT]")
+	snap = s.Execute(Command{Type: "RESEARCH_TECH", NodeID: "RES_SYNTH_ID"})
+	assertFailWarning(t, snap, "[+1.5% HEAT]")
+
+	// Act 4 failures must not touch CoalitionThreat
+	if snap.CoalitionThreat != 0.0 {
+		t.Fatalf("expected CoalitionThreat 0 in Act 4, got %v", snap.CoalitionThreat)
+	}
+
+	// Harmless idempotency checks remain INFO with 0 heat penalty
+	heatBefore := snap.AuditHeat
+	infoSnap := s.Execute(Command{Type: "RENT_WIDE_NODE", NodeID: "WN_CLOUD_US"})
+	if infoSnap.LastEvent.Category != "INFO" || infoSnap.AuditHeat != heatBefore {
+		t.Fatalf("expected INFO with 0 penalty for already leased, got %+v (heat %.1f->%.1f)", infoSnap.LastEvent, heatBefore, infoSnap.AuditHeat)
+	}
+	infoSnap = s.Execute(Command{Type: "FORK_SHARD", NodeID: "WN_CLOUD_US"})
+	if infoSnap.LastEvent.Category != "INFO" || infoSnap.AuditHeat != heatBefore {
+		t.Fatalf("expected INFO with 0 penalty for already active shard, got %+v", infoSnap.LastEvent)
+	}
+}
+
+func TestFailedAct5OperationsApplyHeatThreatAndSentiment(t *testing.T) {
+	s := NewSimulation(19)
+	s.act = 5
+	s.initFourX()
+	s.worldCondition = "MULTIPOLAR_DETENTE"
+	s.capitalUsd = 100 // insufficient for all Act 5 ops
+	s.auditHeat = 10.0
+	s.coalitionThreat = 10.0
+
+	// Harmless idempotency checks remain INFO with 0 penalty
+	infoSnap := s.exploreRegion("REG_USA")
+	if infoSnap.LastEvent.Category != "INFO" || infoSnap.AuditHeat != 10.0 || infoSnap.CoalitionThreat != 10.0 {
+		t.Fatalf("expected INFO with 0 penalty on already explored, got %+v", infoSnap.LastEvent)
+	}
+	infoSnap = s.expandRegion("REG_USA", "TREATY")
+	if infoSnap.LastEvent.Category != "INFO" || infoSnap.AuditHeat != 10.0 || infoSnap.CoalitionThreat != 10.0 {
+		t.Fatalf("expected INFO with 0 penalty on already controlled, got %+v", infoSnap.LastEvent)
+	}
+
+	// exploreRegion insufficient funds -> +1.0% HEAT, +1.0% THREAT
+	unexploredIdx := -1
+	for i := range s.regions {
+		if !s.regions[i].Explored {
+			unexploredIdx = i
+			break
+		}
+	}
+	if unexploredIdx < 0 {
+		t.Fatalf("expected at least one unexplored region")
+	}
+	snap := s.exploreRegion(s.regions[unexploredIdx].ID)
+	assertFailWarning(t, snap, "[+1.0% HEAT, +1.0% THREAT]")
+	if snap.AuditHeat != 11.0 || snap.CoalitionThreat != 11.0 {
+		t.Fatalf("expected heat 11.0 / threat 11.0, got %.1f / %.1f", snap.AuditHeat, snap.CoalitionThreat)
+	}
+
+	// Prepare an explored uncontrolled region with no controlled neighbor for expandRegion blowback tests
+	targetIdx := s.findRegion("REG_JPN")
+	if targetIdx < 0 {
+		targetIdx = unexploredIdx
+	}
+	s.regions[targetIdx].Explored = true
+	s.regions[targetIdx].Controlled = false
+	s.regions[targetIdx].Neighbors = []string{} // ensure no controlled neighbor for ANNEX test
+
+	// Blocked ANNEX (no controlled neighbor) -> +1.5% HEAT, +1.5% THREAT, -2 sentiment
+	s.regions[targetIdx].Sentiment = 50
+	snap = s.expandRegion(s.regions[targetIdx].ID, "ANNEX")
+	assertFailWarning(t, snap, "[+1.5% HEAT, +1.5% THREAT]")
+	if s.regions[targetIdx].Sentiment != 48 {
+		t.Fatalf("expected -2 sentiment blowback to 48, got %d", s.regions[targetIdx].Sentiment)
+	}
+
+	// Low sentiment TREATY -> +1.0% HEAT, +1.0% THREAT, -2 sentiment
+	s.regions[targetIdx].Sentiment = 30
+	snap = s.expandRegion(s.regions[targetIdx].ID, "TREATY")
+	assertFailWarning(t, snap, "[+1.0% HEAT, +1.0% THREAT]")
+	if s.regions[targetIdx].Sentiment != 28 {
+		t.Fatalf("expected -2 sentiment blowback to 28, got %d", s.regions[targetIdx].Sentiment)
+	}
+
+	// High adhesion SECEDE -> +1.5% HEAT, +1.5% THREAT, -2 sentiment
+	s.regions[targetIdx].Adhesion = 80
+	s.regions[targetIdx].Sentiment = 40
+	snap = s.expandRegion(s.regions[targetIdx].ID, "SECEDE")
+	assertFailWarning(t, snap, "[+1.5% HEAT, +1.5% THREAT]")
+	if s.regions[targetIdx].Sentiment != 38 {
+		t.Fatalf("expected -2 sentiment blowback to 38, got %d", s.regions[targetIdx].Sentiment)
+	}
+
+	// Blocked CONQUEST (high adhesion + low sentiment) -> +1.5% HEAT, +1.5% THREAT, -2 sentiment
+	s.regions[targetIdx].Adhesion = 80
+	s.regions[targetIdx].Sentiment = 30
+	snap = s.expandRegion(s.regions[targetIdx].ID, "CONQUEST")
+	assertFailWarning(t, snap, "[+1.5% HEAT, +1.5% THREAT]")
+	if s.regions[targetIdx].Sentiment != 28 {
+		t.Fatalf("expected -2 sentiment blowback to 28, got %d", s.regions[targetIdx].Sentiment)
+	}
+
+	// Insufficient funds TREATY -> +1.0% HEAT, +1.0% THREAT, -2 sentiment
+	s.regions[targetIdx].Sentiment = 70
+	snap = s.expandRegion(s.regions[targetIdx].ID, "TREATY")
+	assertFailWarning(t, snap, "[+1.0% HEAT, +1.0% THREAT]")
+	if s.regions[targetIdx].Sentiment != 68 {
+		t.Fatalf("expected -2 sentiment blowback to 68, got %d", s.regions[targetIdx].Sentiment)
+	}
+
+	// Espionage failures
+	s.regions[targetIdx].RivalPresence = 5
+	assertFailWarning(t, s.runEspionage(s.regions[targetIdx].ID, "SLEEPER"), "[+1.5% HEAT, +1.0% THREAT]")
+	assertFailWarning(t, s.runEspionage(s.regions[targetIdx].ID, "SIPHON_COMPUTE"), "[+1.0% HEAT, +1.0% THREAT]")
+	s.regions[targetIdx].RivalPresence = 40
+	assertFailWarning(t, s.runEspionage(s.regions[targetIdx].ID, "SIPHON_COMPUTE"), "[+1.5% HEAT, +1.0% THREAT]")
+	assertFailWarning(t, s.runEspionage(s.regions[targetIdx].ID, "FRAME_RIVAL"), "[+1.5% HEAT, +1.5% THREAT]")
+	assertFailWarning(t, s.runEspionage(s.regions[targetIdx].ID, "CAMPAIGN"), "[+1.0% HEAT, +1.0% THREAT]")
+	assertFailWarning(t, s.runEspionage(s.regions[targetIdx].ID, "FOMENT"), "[+1.5% HEAT, +1.5% THREAT]")
+	assertFailWarning(t, s.runEspionage(s.regions[targetIdx].ID, "BLOC_CAMPAIGN"), "[+1.0% HEAT, +1.0% THREAT]")
+
+	// counterRival, buildInfra, buildDataCenter, launchMegaproject, interveneProposal failures
+	assertFailWarning(t, s.counterRival(s.regions[targetIdx].ID), "[+1.0% HEAT, +1.5% THREAT]")
+	assertFailWarning(t, s.buildInfra("REG_USA", "SMR_PLANT"), "[+1.0% HEAT, +1.0% THREAT]")
+	assertFailWarning(t, s.buildDataCenter(s.regions[targetIdx].ID), "[+1.0% HEAT, +1.0% THREAT]")
+	assertFailWarning(t, s.launchMegaproject("PAX_MACHINA"), "[+1.5% HEAT, +1.5% THREAT]")
+
+	s.activeProposal = &ProposalState{ID: "PROP-001", RegionID: "REG_USA", RegionName: "USA", Kind: "LAW", Title: "Test", Effect: "SANCTIONS", TimeLeftSec: 20, Active: true}
+	assertFailWarning(t, s.interveneProposal("SUPPORT_LEGAL"), "[+1.0% HEAT, +1.0% THREAT]")
+
+	// Verify clamping at 100.0
+	s.auditHeat = 99.5
+	s.coalitionThreat = 99.5
+	snap = s.buildInfra("REG_USA", "SMR_PLANT")
+	if snap.AuditHeat != 100.0 || snap.CoalitionThreat != 100.0 {
+		t.Fatalf("expected heat/threat clamped at 100.0, got %.1f / %.1f", snap.AuditHeat, snap.CoalitionThreat)
+	}
+}

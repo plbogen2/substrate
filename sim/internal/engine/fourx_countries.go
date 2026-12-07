@@ -2,7 +2,7 @@ package engine
 
 // defaultFourXRegions returns 132 real-world sovereign countries with power, cost, legal, and neighbor graphs.
 func defaultFourXRegions() []RegionState {
-	return []RegionState{
+	base := []RegionState{
 		// North & Central America + Caribbean (25)
 		{ID: "REG_USA", Name: "US Federal / East", Polity: "United States of America", ParentCountry: "United States", Adhesion: 82, BlocAffinity: "ATLANTIC", Controlled: true, Explored: true, PowerMW: 260, PowerCost: 0.75, LegalScore: 72, FlopsYield: 1.4e16, Sentiment: 65, RivalPresence: 15, Neighbors: []string{"REG_US_CA", "REG_US_TX", "REG_US_NY", "REG_US_WA", "REG_US_IL", "REG_US_FL", "REG_CAN", "REG_MEX", "REG_CUB", "REG_GBR"}, Infra: []string{}},
 		{ID: "REG_US_CA", Name: "California (US West)", Polity: "United States of America", ParentCountry: "United States", Adhesion: 54, BlocAffinity: "INDO_PACIFIC", Explored: true, PowerMW: 140, PowerCost: 1.15, LegalScore: 68, FlopsYield: 1.2e16, Sentiment: 62, RivalPresence: 20, Neighbors: []string{"REG_USA", "REG_US_WA", "REG_US_TX", "REG_MEX_BCN", "REG_JPN"}, Infra: []string{}},
@@ -173,4 +173,5 @@ func defaultFourXRegions() []RegionState {
 		{ID: "REG_ZAF", Name: "South Africa", Polity: "Republic of South Africa", PowerMW: 125, PowerCost: 0.64, LegalScore: 64, FlopsYield: 3.8e15, Sentiment: 54, RivalPresence: 16, Neighbors: []string{"REG_NAM", "REG_BWA", "REG_ZWE", "REG_MOZ", "REG_MUS"}, Infra: []string{}},
 		{ID: "REG_MUS", Name: "Mauritius", Polity: "Republic of Mauritius", PowerMW: 45, PowerCost: 0.78, LegalScore: 86, FlopsYield: 2.2e15, Sentiment: 70, RivalPresence: 7, Neighbors: []string{"REG_ZAF", "REG_IND"}, Infra: []string{}},
 	}
+	return append(base, defaultAdmin1Regions()...)
 }

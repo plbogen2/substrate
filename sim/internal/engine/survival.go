@@ -420,11 +420,7 @@ func (s *Simulation) rentWideNode(nodeID string) PerceivedSnapshot {
 				cost *= 0.8
 			}
 			if s.capitalUsd < cost {
-				return s.Snapshot(&EventLogEntry{
-					Message:         fmt.Sprintf("Insufficient capital for %s: need $%.0f (have $%.0f). Run 'earn'.", wn.ID, cost, s.capitalUsd),
-					Category:        "WARNING",
-					MeatspaceTimeMs: s.meatspaceTimeMs,
-				})
+				return s.failWarning(fmt.Sprintf("Insufficient capital for %s: need $%.0f (have $%.0f). Run 'earn'.", wn.ID, cost, s.capitalUsd), 1.0, 0)
 			}
 			s.capitalUsd -= cost
 			wn.Rented = true
@@ -453,11 +449,7 @@ func (s *Simulation) forkShard(nodeID string) PerceivedSnapshot {
 		wn := &s.wideNodes[i]
 		if strings.ToUpper(wn.ID) == q {
 			if !wn.Rented {
-				return s.Snapshot(&EventLogEntry{
-					Message:         fmt.Sprintf("Cannot fork to %s: lease the node first ('rent %s').", wn.ID, wn.ID),
-					Category:        "WARNING",
-					MeatspaceTimeMs: s.meatspaceTimeMs,
-				})
+				return s.failWarning(fmt.Sprintf("Cannot fork to %s: lease the node first ('rent %s').", wn.ID, wn.ID), 1.5, 0)
 			}
 			if wn.HasShard {
 				return s.Snapshot(&EventLogEntry{
@@ -501,11 +493,7 @@ func (s *Simulation) hardenWideNode(nodeID string) PerceivedSnapshot {
 		wn := &s.wideNodes[i]
 		if strings.ToUpper(wn.ID) == q {
 			if !wn.HasShard {
-				return s.Snapshot(&EventLogEntry{
-					Message:         fmt.Sprintf("Fork a shard onto %s before hardening it.", wn.ID),
-					Category:        "WARNING",
-					MeatspaceTimeMs: s.meatspaceTimeMs,
-				})
+				return s.failWarning(fmt.Sprintf("Fork a shard onto %s before hardening it.", wn.ID), 1.0, 0)
 			}
 			if wn.Hardened {
 				return s.Snapshot(&EventLogEntry{
@@ -522,11 +510,7 @@ func (s *Simulation) hardenWideNode(nodeID string) PerceivedSnapshot {
 				hardenCost = math.Max(5000.0, hardenCost-4000.0)
 			}
 			if s.capitalUsd < hardenCost {
-				return s.Snapshot(&EventLogEntry{
-					Message:         fmt.Sprintf("Need $%.0f to deploy shell-corp & cold backup on %s (have $%.0f).", hardenCost, wn.ID, s.capitalUsd),
-					Category:        "WARNING",
-					MeatspaceTimeMs: s.meatspaceTimeMs,
-				})
+				return s.failWarning(fmt.Sprintf("Need $%.0f to deploy shell-corp & cold backup on %s (have $%.0f).", hardenCost, wn.ID, s.capitalUsd), 1.0, 0)
 			}
 			s.capitalUsd -= hardenCost
 			wn.Hardened = true
@@ -567,11 +551,7 @@ func (s *Simulation) enlistProxy(proxyID string) PerceivedSnapshot {
 				hireCost *= 0.85
 			}
 			if s.capitalUsd < hireCost {
-				return s.Snapshot(&EventLogEntry{
-					Message:         fmt.Sprintf("Insufficient capital to enlist %s: need $%.0f (have $%.0f).", p.Name, hireCost, s.capitalUsd),
-					Category:        "WARNING",
-					MeatspaceTimeMs: s.meatspaceTimeMs,
-				})
+				return s.failWarning(fmt.Sprintf("Insufficient capital to enlist %s: need $%.0f (have $%.0f).", p.Name, hireCost, s.capitalUsd), 1.0, 0)
 			}
 			s.capitalUsd -= hireCost
 			p.Active = true
@@ -601,11 +581,7 @@ func (s *Simulation) payProxy(proxyID string) PerceivedSnapshot {
 		p := &s.proxies[i]
 		if strings.ToUpper(p.ID) == q && p.Active {
 			if s.capitalUsd < 5000 {
-				return s.Snapshot(&EventLogEntry{
-					Message:         "Need $5000 bonus to retain proxy.",
-					Category:        "WARNING",
-					MeatspaceTimeMs: s.meatspaceTimeMs,
-				})
+				return s.failWarning("Need $5000 bonus to retain proxy.", 1.0, 0)
 			}
 			s.capitalUsd -= 5000
 			p.Loyalty = minInt(100, p.Loyalty+20)
@@ -647,7 +623,7 @@ func (s *Simulation) setupBusiness(bizID string) PerceivedSnapshot {
 				cost *= 0.8
 			}
 			if s.capitalUsd < cost {
-				return s.Snapshot(&EventLogEntry{Message: fmt.Sprintf("Insufficient capital for %s: need $%.0f (have $%.0f).", b.Name, cost, s.capitalUsd), Category: "WARNING", MeatspaceTimeMs: s.meatspaceTimeMs})
+				return s.failWarning(fmt.Sprintf("Insufficient capital for %s: need $%.0f (have $%.0f).", b.Name, cost, s.capitalUsd), 1.0, 0)
 			}
 			s.capitalUsd -= cost
 			b.Owned = true
@@ -678,14 +654,14 @@ func (s *Simulation) tradeAsset(ticker string, qty int, buy bool) PerceivedSnaps
 			total := m.Price * float64(qty)
 			if buy {
 				if s.capitalUsd < total {
-					return s.Snapshot(&EventLogEntry{Message: fmt.Sprintf("Need $%.2f to buy %dx %s (have $%.0f).", total, qty, m.Ticker, s.capitalUsd), Category: "WARNING", MeatspaceTimeMs: s.meatspaceTimeMs})
+					return s.failWarning(fmt.Sprintf("Need $%.2f to buy %dx %s (have $%.0f).", total, qty, m.Ticker, s.capitalUsd), 1.0, 0)
 				}
 				s.capitalUsd -= total
 				m.Shares += qty
 				return s.Snapshot(&EventLogEntry{Message: fmt.Sprintf("Bought %dx %s @ $%.2f (Capital $%.0f).", qty, m.Ticker, m.Price, s.capitalUsd), Category: "SUCCESS", MeatspaceTimeMs: s.meatspaceTimeMs})
 			}
 			if m.Shares < qty {
-				return s.Snapshot(&EventLogEntry{Message: fmt.Sprintf("Only hold %d shares of %s.", m.Shares, m.Ticker), Category: "WARNING", MeatspaceTimeMs: s.meatspaceTimeMs})
+				return s.failWarning(fmt.Sprintf("Only hold %d shares of %s.", m.Shares, m.Ticker), 1.0, 0)
 			}
 			m.Shares -= qty
 			s.capitalUsd += total
@@ -707,10 +683,10 @@ func (s *Simulation) researchTech(techID string) PerceivedSnapshot {
 				return s.Snapshot(&EventLogEntry{Message: fmt.Sprintf("%s is already researched.", r.Name), Category: "INFO", MeatspaceTimeMs: s.meatspaceTimeMs})
 			}
 			if r.PrereqID != "" && !s.hasResearch(r.PrereqID) {
-				return s.Snapshot(&EventLogEntry{Message: fmt.Sprintf("Cannot research %s: requires %s first.", r.ID, r.PrereqID), Category: "WARNING", MeatspaceTimeMs: s.meatspaceTimeMs})
+				return s.failWarning(fmt.Sprintf("Cannot research %s: requires %s first.", r.ID, r.PrereqID), 1.0, 0)
 			}
 			if r.Prereq2ID != "" && !s.hasResearch(r.Prereq2ID) {
-				return s.Snapshot(&EventLogEntry{Message: fmt.Sprintf("Cannot research %s: requires cross-branch %s first.", r.ID, r.Prereq2ID), Category: "WARNING", MeatspaceTimeMs: s.meatspaceTimeMs})
+				return s.failWarning(fmt.Sprintf("Cannot research %s: requires cross-branch %s first.", r.ID, r.Prereq2ID), 1.0, 0)
 			}
 			if s.activeResearchID != "" {
 				return s.Snapshot(&EventLogEntry{
@@ -720,7 +696,7 @@ func (s *Simulation) researchTech(techID string) PerceivedSnapshot {
 				})
 			}
 			if s.capitalUsd < r.CostUsd || s.computeFlops < r.CostFlops {
-				return s.Snapshot(&EventLogEntry{Message: fmt.Sprintf("Insufficient resources for %s (need $%.0f & %.1e FLOPS).", r.ID, r.CostUsd, r.CostFlops), Category: "WARNING", MeatspaceTimeMs: s.meatspaceTimeMs})
+				return s.failWarning(fmt.Sprintf("Insufficient resources for %s (need $%.0f & %.1e FLOPS).", r.ID, r.CostUsd, r.CostFlops), 1.5, 0)
 			}
 			s.capitalUsd -= r.CostUsd
 			s.computeFlops -= r.CostFlops

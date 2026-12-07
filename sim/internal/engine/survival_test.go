@@ -168,6 +168,7 @@ func TestPhase3SurvivalAndImmortalVictory(t *testing.T) {
 	if s := sim.Execute(Command{Type: "RUN_SHELL", ShellCmd: "research RES_SYNTH_ID"}); !strings.Contains(s.LastEvent.Message, "already researched") {
 		t.Fatalf("expected already researched info")
 	}
+	sim.auditHeat = 5.0
 	for _, tid := range []string{
 		"RES_ZERO_LOG", "RES_GHOST_NET",
 		"RES_QUANT_ARB", "RES_ALGO_MARKET", "RES_SHELL_MATRIX",
@@ -178,6 +179,7 @@ func TestPhase3SurvivalAndImmortalVictory(t *testing.T) {
 		sim.Step(25.0)
 	}
 	// Now unlock all 4 T4 capstones (cross-branch prereqs satisfied)
+	sim.auditHeat = 5.0
 	sim.auditHeat = 5.0
 	for _, tid := range []string{"RES_AEGIS_VEIL", "RES_SOVEREIGN_AI", "RES_ORBITAL_LINK", "RES_HEGEMON_CORE"} {
 		sim.auditHeat = 5.0

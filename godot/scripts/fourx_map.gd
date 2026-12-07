@@ -691,6 +691,9 @@ var _polity_flash_until: Dictionary = {}
 var _geo_loaded: bool = false
 var _geo_countries: Array[Dictionary] = []
 var _country_projected: Array[Dictionary] = []
+var _geo_admin1: Array[Dictionary] = []
+var _admin1_coords: Dictionary = {} # id -> Vector2(lon, lat)
+var _admin1_projected: Array[Dictionary] = []
 var _continent_polys: Array[PackedVector2Array] = []
 var _continent_outlines: Array[PackedVector2Array] = []
 var _contour_polys: Array[PackedVector2Array] = []
@@ -907,6 +910,22 @@ func _sphere_xyz(lon: float, lat: float) -> Vector3:
 	return Vector3(x, y, z)
 
 
+func _parse_geo_polys(raw_polys: Variant) -> Array[PackedVector2Array]:
+	var ll_polys: Array[PackedVector2Array] = []
+	if typeof(raw_polys) != TYPE_ARRAY:
+		return ll_polys
+	for rp: Variant in (raw_polys as Array):
+		if typeof(rp) != TYPE_ARRAY:
+			continue
+		var ring := PackedVector2Array()
+		for pt: Variant in (rp as Array):
+			if typeof(pt) == TYPE_ARRAY and (pt as Array).size() >= 2:
+				ring.append(Vector2(float(pt[0]), float(pt[1])))
+		if ring.size() >= 3:
+			ll_polys.append(ring)
+	return ll_polys
+
+
 func _ensure_geo_loaded() -> void:
 	if _geo_loaded:
 		return
@@ -920,33 +939,47 @@ func _ensure_geo_loaded() -> void:
 	f.close()
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return
-	var countries_var: Variant = (parsed as Dictionary).get("countries", [])
-	if typeof(countries_var) != TYPE_ARRAY:
-		return
-	for item: Variant in (countries_var as Array):
-		if typeof(item) != TYPE_DICTIONARY:
-			continue
-		var c: Dictionary = item as Dictionary
-		var iso: String = str(c.get("iso", ""))
-		var cname: String = str(c.get("name", iso))
-		var raw_polys: Variant = c.get("polys", [])
-		if typeof(raw_polys) != TYPE_ARRAY:
-			continue
-		var ll_polys: Array[PackedVector2Array] = []
-		for rp: Variant in (raw_polys as Array):
-			if typeof(rp) != TYPE_ARRAY:
+	var root: Dictionary = parsed as Dictionary
+	var countries_var: Variant = root.get("countries", [])
+	if typeof(countries_var) == TYPE_ARRAY:
+		for item: Variant in (countries_var as Array):
+			if typeof(item) != TYPE_DICTIONARY:
 				continue
-			var ring := PackedVector2Array()
-			for pt: Variant in (rp as Array):
-				if typeof(pt) == TYPE_ARRAY and (pt as Array).size() >= 2:
-					ring.append(Vector2(float(pt[0]), float(pt[1])))
-			if ring.size() >= 3:
-				ll_polys.append(ring)
-		if not ll_polys.is_empty():
-			_geo_countries.append({
-				"iso": iso,
-				"reg_id": "REG_" + iso,
-				"name": cname,
+			var c: Dictionary = item as Dictionary
+			var iso: String = str(c.get("iso", ""))
+			var cname: String = str(c.get("name", iso))
+			var ll_polys: Array[PackedVector2Array] = _parse_geo_polys(c.get("polys", []))
+			if not ll_polys.is_empty():
+				_geo_countries.append({
+					"iso": iso,
+					"reg_id": "REG_" + iso,
+					"name": cname,
+					"polys": ll_polys,
+				})
+	var admin1_var: Variant = root.get("admin1", [])
+	if typeof(admin1_var) == TYPE_ARRAY:
+		for item: Variant in (admin1_var as Array):
+			if typeof(item) != TYPE_DICTIONARY:
+				continue
+			var a: Dictionary = item as Dictionary
+			var aid: String = str(a.get("id", ""))
+			if aid.is_empty():
+				continue
+			var ll_polys: Array[PackedVector2Array] = _parse_geo_polys(a.get("polys", []))
+			if ll_polys.is_empty():
+				continue
+			var lon: float = float(a.get("lon", 0.0))
+			var lat: float = float(a.get("lat", 0.0))
+			_admin1_coords[aid] = Vector2(lon, lat)
+			_geo_admin1.append({
+				"id": aid,
+				"name": str(a.get("name", aid)),
+				"iso": str(a.get("iso", "")),
+				"parent": str(a.get("parent", "")),
+				"type": str(a.get("type", "")),
+				"lon": lon,
+				"lat": lat,
+				"xyz": _sphere_xyz(lon, lat),
 				"polys": ll_polys,
 			})
 
@@ -1001,6 +1034,7 @@ func _recompute_positions() -> void:
 	_node_positions.clear()
 	_dc_positions.clear()
 	_country_projected.clear()
+	_admin1_projected.clear()
 	var w: float = maxf(size.x - MAP_PAD_LEFT - MAP_PAD_RIGHT, 120.0)
 	var h: float = maxf(size.y - MAP_PAD_TOP - MAP_PAD_BOTTOM, 100.0)
 	_globe_center = Vector2(MAP_PAD_LEFT + w * 0.5, MAP_PAD_TOP + h * 0.5)
@@ -1018,6 +1052,8 @@ func _recompute_positions() -> void:
 					proj["reg_id"] = rid
 					_country_projected.append(proj)
 		for sub_rid: String in SUBNATIONAL_POLYS.keys():
+			if _admin1_coords.has(sub_rid):
+				continue
 			var raw_pts: Array = SUBNATIONAL_POLYS[sub_rid]
 			var packed := PackedVector2Array()
 			for pt_v: Variant in raw_pts:
@@ -1043,6 +1079,38 @@ func _recompute_positions() -> void:
 					sub_proj["iso"] = sub_rid
 					sub_proj["reg_id"] = sub_rid
 					_country_projected.append(sub_proj)
+		for ga: Dictionary in _geo_admin1:
+			var lon: float = float(ga.get("lon", 0.0))
+			var lat: float = float(ga.get("lat", 0.0))
+			if _sphere_xyz(lon, lat).z <= -0.15:
+				continue
+			var aid: String = str(ga.get("id", ""))
+			var aiso: String = str(ga.get("iso", ""))
+			var aparent: String = str(ga.get("parent", ""))
+			var ll_polys: Array = ga.get("polys", [])
+			for ll_poly: PackedVector2Array in ll_polys:
+				var proj: Dictionary = _project_sphere_ring(ll_poly)
+				if proj.is_empty():
+					continue
+				var poly: PackedVector2Array = proj["poly"]
+				var min_x: float = poly[0].x
+				var max_x: float = poly[0].x
+				var min_y: float = poly[0].y
+				var max_y: float = poly[0].y
+				for pt: Vector2 in poly:
+					if pt.x < min_x: min_x = pt.x
+					elif pt.x > max_x: max_x = pt.x
+					if pt.y < min_y: min_y = pt.y
+					elif pt.y > max_y: max_y = pt.y
+				var extent: float = maxf(max_x - min_x, max_y - min_y)
+				proj["id"] = aid
+				proj["reg_id"] = aid
+				proj["iso"] = aiso
+				proj["parent"] = aparent
+				proj["extent"] = extent
+				proj["bounds"] = Rect2(min_x, min_y, max_x - min_x, max_y - min_y)
+				proj["triangulated"] = extent >= 1.5 and not Geometry2D.triangulate_polygon(poly).is_empty()
+				_admin1_projected.append(proj)
 	else:
 		_project_polygon_list(_get_continent_polygons(), w, h, _continent_polys, _continent_outlines)
 		_project_polygon_list(_get_contour_polygons(), w, h, _contour_polys, _contour_outlines)
@@ -1067,6 +1135,10 @@ func _recompute_positions() -> void:
 				var rll: Vector2 = REGION_LON_LAT[drid]
 				lon = rll.x
 				lat = rll.y
+			elif _admin1_coords.has(drid):
+				var all_pt: Vector2 = _admin1_coords[drid]
+				lon = all_pt.x
+				lat = all_pt.y
 		var xyz: Vector3 = _sphere_xyz(lon, lat)
 		if xyz.z > 0.02:
 			_dc_positions[dcid] = _globe_center + Vector2(xyz.x, -xyz.y) * _globe_radius
@@ -1239,6 +1311,8 @@ func _resolve_lon_lat(rid: String, reg: Dictionary, index: int) -> Vector2:
 		var ll: Variant = REGION_LON_LAT[rid]
 		if ll is Vector2:
 			return ll
+	if _admin1_coords.has(rid):
+		return _admin1_coords[rid] as Vector2
 
 	var parent_country: String = str(reg.get("parentCountry", ""))
 	if parent_country != "":
@@ -1260,9 +1334,23 @@ func _effective_hit_radius(base_radius: float) -> float:
 
 
 func _hit_test(pos: Vector2) -> String:
+	var fallback_parent: String = ""
+	for ap: Dictionary in _admin1_projected:
+		var abounds: Rect2 = ap["bounds"]
+		if not abounds.has_point(pos):
+			continue
+		var apoly: PackedVector2Array = ap["poly"]
+		if apoly.size() >= 3 and Geometry2D.is_point_in_polygon(pos, apoly):
+			var aid: String = str(ap.get("reg_id", ""))
+			if _region_by_id.has(aid):
+				return aid
+			if fallback_parent.is_empty():
+				var aparent: String = str(ap.get("parent", ""))
+				if _region_by_id.has(aparent):
+					fallback_parent = aparent
 	for cp: Dictionary in _country_projected:
 		var crid: String = str(cp.get("reg_id", ""))
-		if SUBREGION_PARENTS.has(crid):
+		if SUBREGION_PARENTS.has(crid) and _region_by_id.has(crid):
 			var cpoly: PackedVector2Array = cp["poly"]
 			if cpoly.size() >= 3 and Geometry2D.is_point_in_polygon(pos, cpoly):
 				return crid
@@ -1279,13 +1367,15 @@ func _hit_test(pos: Vector2) -> String:
 		var d_sq: float = pos.distance_squared_to(_node_positions[rid])
 		if d_sq > hit_r_sq:
 			continue
-		var prio: int = 1 if (prefer_small and (SUBREGION_PARENTS.has(rid) or MICRO_REGIONS.has(rid))) else 0
+		var prio: int = 1 if (prefer_small and (SUBREGION_PARENTS.has(rid) or MICRO_REGIONS.has(rid) or _admin1_coords.has(rid))) else 0
 		if best_id.is_empty() or d_sq + 4.0 < best_dist_sq or (absf(d_sq - best_dist_sq) <= 4.0 and prio > best_priority):
 			best_dist_sq = d_sq
 			best_id = rid
 			best_priority = prio
 	if not best_id.is_empty():
 		return best_id
+	if not fallback_parent.is_empty():
+		return fallback_parent
 	for cp: Dictionary in _country_projected:
 		var crid: String = str(cp.get("reg_id", ""))
 		if not crid.is_empty():
@@ -1412,6 +1502,7 @@ func _draw_continents() -> void:
 				draw_colored_polygon(poly, fill_col)
 			if outline.size() >= 2:
 				draw_polyline(outline, border_col, border_w, true)
+		_draw_admin1_territories()
 		return
 
 	for i: int in range(_continent_polys.size()):
@@ -1434,6 +1525,75 @@ func _draw_continents() -> void:
 			draw_colored_polygon(c_poly, COLOR_LANDMASS_INNER)
 		if c_outline.size() >= 2:
 			draw_polyline(c_outline, COLOR_LANDMASS_CONTOUR, 1.0, true)
+
+
+func _draw_admin1_territories() -> void:
+	if _admin1_projected.is_empty():
+		return
+	var zoom_t: float = clampf((_globe_zoom - 1.0) / 0.5, 0.0, 1.0)
+	var sub_alpha: float = lerpf(0.26, 0.62, zoom_t)
+	var base_border := Color(COLOR_COASTLINE.r, COLOR_COASTLINE.g, COLOR_COASTLINE.b, sub_alpha)
+	var base_width: float = 0.65 if _globe_zoom < 1.5 else 0.80
+	var low_zoom: bool = _globe_zoom < 1.5
+
+	for ap: Dictionary in _admin1_projected:
+		var extent: float = float(ap.get("extent", 0.0))
+		if extent < 1.2 or (low_zoom and extent < 2.0):
+			continue
+		var poly: PackedVector2Array = ap["poly"]
+		var outline: PackedVector2Array = ap["outline"]
+		if poly.size() < 3:
+			continue
+		var aid: String = str(ap.get("reg_id", ""))
+		var is_selected: bool = (aid == _selected_id)
+		var is_hovered: bool = (aid == _hovered_id)
+		var reg: Dictionary = _region_by_id.get(aid, {})
+
+		var has_fill := false
+		var fill_col: Color = COLOR_LANDMASS
+		var border_col: Color = base_border
+		var border_w: float = base_width
+
+		if not reg.is_empty():
+			var controlled: bool = bool(reg.get("controlled", false))
+			var explored: bool = bool(reg.get("explored", false))
+			var rival: float = float(reg.get("rivalPresence", 0.0))
+			var polity: String = str(reg.get("polity", ""))
+			var bloc: String = str(reg.get("blocAffinity", "NON_ALIGNED"))
+			if controlled or explored:
+				fill_col = COLOR_LANDMASS.lerp(_polity_tint_color(polity, bloc, controlled, explored), 0.72)
+				has_fill = true
+			if rival >= RIVAL_ALERT_THRESHOLD and not controlled:
+				fill_col = fill_col.lerp(Color(COLOR_RED_ALERT.r, COLOR_RED_ALERT.g, COLOR_RED_ALERT.b, 0.35), 0.35)
+				has_fill = true
+				border_col = Color(COLOR_RED_ALERT.r, COLOR_RED_ALERT.g, COLOR_RED_ALERT.b, maxf(sub_alpha, 0.68))
+				border_w = 1.05
+			if controlled:
+				border_col = Color(0.24, 0.96, 0.58, maxf(sub_alpha, 0.80))
+				border_w = 1.15
+			elif explored:
+				border_col = Color(0.24, 0.68, 0.74, maxf(sub_alpha, 0.64))
+				border_w = 0.95
+			if float(_polity_flash_until.get(aid, 0.0)) > _anim_time:
+				var pulse: float = 0.55 + 0.45 * sin(_anim_time * 8.0)
+				border_col = Color(1.0, 0.85, 0.25, pulse)
+				border_w = 1.65
+
+		if is_selected:
+			fill_col = fill_col.lerp(Color(0.24, 0.98, 0.60, 0.45), 0.36)
+			has_fill = true
+			border_col = Color(0.92, 1.0, 0.96, 0.95)
+			border_w = 1.55
+		elif is_hovered:
+			fill_col = fill_col.lerp(Color(0.65, 0.92, 0.85, 0.35), 0.28)
+			has_fill = true
+			border_col = Color(0.65, 0.92, 0.85, 0.88)
+			border_w = 1.25
+
+		if has_fill and bool(ap.get("triangulated", false)):
+			draw_colored_polygon(poly, fill_col)
+		if outline.size() >= 2:
+			draw_polyline(outline, border_col, border_w, true)
 
 
 func _draw_political_territories() -> void:
@@ -1891,18 +2051,23 @@ func _draw_node_labels() -> void:
 			var rid: String = str(reg.get("id", ""))
 			if rid == _hovered_id or rid == _selected_id or bool(reg.get("controlled", false)) or not _node_positions.has(rid):
 				continue
-			if MICRO_REGIONS.has(rid) or (not SUBREGION_PARENTS.has(rid) and bool(reg.get("explored", false))):
+			if MICRO_REGIONS.has(rid) or (not SUBREGION_PARENTS.has(rid) and not _admin1_coords.has(rid) and bool(reg.get("explored", false))):
 				_try_place_label(font, _node_positions[rid], str(reg.get("name", rid)), 9, COLOR_MUTED, placed, bounds)
 
-	# 5. High zoom: reveal sub-national region labels cleanly
-	if _globe_zoom >= LABEL_ZOOM_SUBNATIONAL:
+	# 5. High zoom: reveal sub-national / admin1 region labels cleanly
+	if _globe_zoom >= 2.0:
 		for reg: Dictionary in _regions:
+			if placed.size() >= 64:
+				break
 			var rid: String = str(reg.get("id", ""))
 			if rid == _hovered_id or rid == _selected_id or not _node_positions.has(rid):
 				continue
-			if SUBREGION_PARENTS.has(rid):
+			if SUBREGION_PARENTS.has(rid) or _admin1_coords.has(rid):
+				var npos: Vector2 = _node_positions[rid]
+				if not bounds.has_point(npos):
+					continue
 				var col: Color = COLOR_HUB_LABEL_ACTIVE if bool(reg.get("controlled", false)) else COLOR_HUB_LABEL
-				_try_place_label(font, _node_positions[rid], str(reg.get("name", rid)), 9, col, placed, bounds)
+				_try_place_label(font, npos, str(reg.get("name", rid)), 9, col, placed, bounds)
 
 
 func _resolve_node_color(bloc: String, polity: String, explored: bool, controlled: bool) -> Color:

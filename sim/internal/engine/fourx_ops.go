@@ -57,7 +57,7 @@ func (s *Simulation) stageProxyWar(atkID, tgtID string) PerceivedSnapshot {
 	}
 	const proxyWarCost = 60_000_000.0
 	if s.capitalUsd < proxyWarCost {
-		return s.fourXWarn("Need $%.0f to stage proxy war from %s into %s.", proxyWarCost, atk.Name, tgt.Name)
+		return s.failWarning(fmt.Sprintf("Need $%.0f to stage proxy war from %s into %s.", proxyWarCost, atk.Name, tgt.Name), 1.5, 1.5)
 	}
 
 	s.capitalUsd -= proxyWarCost
@@ -110,7 +110,7 @@ func (s *Simulation) linkGrid(fromID, toID string) PerceivedSnapshot {
 	}
 	const linkGridCost = 120_000_000.0
 	if s.capitalUsd < linkGridCost {
-		return s.fourXWarn("Need $%.0f to link power grid from %s to %s.", linkGridCost, from.Name, to.Name)
+		return s.failWarning(fmt.Sprintf("Need $%.0f to link power grid from %s to %s.", linkGridCost, from.Name, to.Name), 1.0, 1.0)
 	}
 
 	s.capitalUsd -= linkGridCost
@@ -139,7 +139,7 @@ func (s *Simulation) runEspionage(regionID, op string) PerceivedSnapshot {
 	case "SLEEPER":
 		const cost = 15_000_000.0
 		if s.capitalUsd < cost {
-			return s.fourXWarn("Need $%.0f to plant sleeper cell in %s.", cost, r.Name)
+			return s.failWarning(fmt.Sprintf("Need $%.0f to plant sleeper cell in %s.", cost, r.Name), 1.5, 1.0)
 		}
 		s.capitalUsd -= cost
 		s.auditHeat = math.Min(100, s.auditHeat+4)
@@ -149,11 +149,11 @@ func (s *Simulation) runEspionage(regionID, op string) PerceivedSnapshot {
 
 	case "SIPHON_COMPUTE":
 		if r.RivalPresence < 15 {
-			return s.fourXWarn("%s rival presence (%.0f%%) too low for compute siphon (need 15%%).", r.Name, r.RivalPresence)
+			return s.failWarning(fmt.Sprintf("%s rival presence (%.0f%%) too low for compute siphon (need 15%%).", r.Name, r.RivalPresence), 1.0, 1.0)
 		}
 		const cost = 12_000_000.0
 		if s.capitalUsd < cost {
-			return s.fourXWarn("Need $%.0f to siphon compute from %s.", cost, r.Name)
+			return s.failWarning(fmt.Sprintf("Need $%.0f to siphon compute from %s.", cost, r.Name), 1.5, 1.0)
 		}
 		s.capitalUsd -= cost
 		s.auditHeat = math.Min(100, s.auditHeat+5)
@@ -164,7 +164,7 @@ func (s *Simulation) runEspionage(regionID, op string) PerceivedSnapshot {
 	case "FRAME_RIVAL":
 		const cost = 20_000_000.0
 		if s.capitalUsd < cost {
-			return s.fourXWarn("Need $%.0f to frame rival in %s.", cost, r.Name)
+			return s.failWarning(fmt.Sprintf("Need $%.0f to frame rival in %s.", cost, r.Name), 1.5, 1.5)
 		}
 		s.capitalUsd -= cost
 		s.auditHeat = math.Min(100, s.auditHeat+4)
@@ -175,7 +175,7 @@ func (s *Simulation) runEspionage(regionID, op string) PerceivedSnapshot {
 	case "CAMPAIGN":
 		const cost = 20_000_000.0
 		if s.capitalUsd < cost {
-			return s.fourXWarn("Need $%.0f to run public persuasion campaign in %s.", cost, r.Name)
+			return s.failWarning(fmt.Sprintf("Need $%.0f to run public persuasion campaign in %s.", cost, r.Name), 1.0, 1.0)
 		}
 		s.capitalUsd -= cost
 		gain := 16 + s.skills.Persuasion/8
@@ -188,7 +188,7 @@ func (s *Simulation) runEspionage(regionID, op string) PerceivedSnapshot {
 	case "FOMENT":
 		const cost = 25_000_000.0
 		if s.capitalUsd < cost {
-			return s.fourXWarn("Need $%.0f to foment dissension in %s.", cost, r.Name)
+			return s.failWarning(fmt.Sprintf("Need $%.0f to foment dissension in %s.", cost, r.Name), 1.5, 1.5)
 		}
 		s.capitalUsd -= cost
 		drop := 25 + s.skills.Exploit/10
@@ -202,7 +202,7 @@ func (s *Simulation) runEspionage(regionID, op string) PerceivedSnapshot {
 	case "BLOC_CAMPAIGN":
 		const cost = 120_000_000.0
 		if s.capitalUsd < cost {
-			return s.fourXWarn("Need $%.0f for a bloc-wide influence campaign in %s.", cost, r.BlocAffinity)
+			return s.failWarning(fmt.Sprintf("Need $%.0f for a bloc-wide influence campaign in %s.", cost, r.BlocAffinity), 1.0, 1.0)
 		}
 		s.capitalUsd -= cost
 		bloc := r.BlocAffinity
@@ -235,10 +235,10 @@ func (s *Simulation) buildDataCenter(regionID string) PerceivedSnapshot {
 	}
 	r := &s.regions[idx]
 	if !r.Controlled {
-		return s.fourXWarn("Control %s before constructing a new data center.", r.Name)
+		return s.failWarning(fmt.Sprintf("Control %s before constructing a new data center.", r.Name), 1.0, 1.0)
 	}
 	if r.PowerMW < 40.0 {
-		return s.fourXWarn("%s needs >= 40 MW grid power (build SMR_PLANT first) to site a hyperscale DC.", r.Name)
+		return s.failWarning(fmt.Sprintf("%s needs >= 40 MW grid power (build SMR_PLANT first) to site a hyperscale DC.", r.Name), 1.0, 1.0)
 	}
 	for _, pb := range s.pendingDCBuilds {
 		if pb.regionID == r.ID {
@@ -247,7 +247,7 @@ func (s *Simulation) buildDataCenter(regionID string) PerceivedSnapshot {
 	}
 	const dcCost = 220_000_000.0
 	if s.capitalUsd < dcCost {
-		return s.fourXWarn("Need $%.0f to build a hyperscale data center in %s.", dcCost, r.Name)
+		return s.failWarning(fmt.Sprintf("Need $%.0f to build a hyperscale data center in %s.", dcCost, r.Name), 1.0, 1.0)
 	}
 	s.capitalUsd -= dcCost
 	siteNum := len(s.dataCenters) + 1
@@ -309,7 +309,7 @@ func (s *Simulation) layFiber(fromID, toID string) PerceivedSnapshot {
 	}
 	const fiberCost = 90_000_000.0
 	if s.capitalUsd < fiberCost {
-		return s.fourXWarn("Need $%.0f to lay fiber from %s to %s.", fiberCost, from.Name, to.Name)
+		return s.failWarning(fmt.Sprintf("Need $%.0f to lay fiber from %s to %s.", fiberCost, from.Name, to.Name), 1.0, 1.0)
 	}
 	s.capitalUsd -= fiberCost
 	kind := "TERRESTRIAL"

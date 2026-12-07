@@ -756,6 +756,29 @@ func (s *Simulation) completeMegaproject(project string) *EventLogEntry {
 	}
 }
 
+// failWarning applies gameplay penalties (audit heat and, in Act 5+, coalition threat)
+// for a failed operation and returns a WARNING snapshot with a consequence tag.
+func (s *Simulation) failWarning(msg string, heatDelta, threatDelta float64) PerceivedSnapshot {
+	var tags []string
+	if heatDelta > 0 {
+		s.auditHeat = math.Max(0, math.Min(100, s.auditHeat+heatDelta))
+		tags = append(tags, fmt.Sprintf("+%.1f%% HEAT", heatDelta))
+	}
+	if s.act >= 5 && threatDelta > 0 {
+		s.coalitionThreat = math.Max(0, math.Min(100, s.coalitionThreat+threatDelta))
+		tags = append(tags, fmt.Sprintf("+%.1f%% THREAT", threatDelta))
+	}
+	fullMsg := msg
+	if len(tags) > 0 {
+		fullMsg = fmt.Sprintf("%s [%s]", msg, strings.Join(tags, ", "))
+	}
+	return s.Snapshot(&EventLogEntry{
+		Message:         fullMsg,
+		Category:        "WARNING",
+		MeatspaceTimeMs: s.meatspaceTimeMs,
+	})
+}
+
 func (s *Simulation) exploreRegion(id string) PerceivedSnapshot {
 	if ev := s.fourXGuard("EXPLORE_REGION"); ev != nil {
 		return s.Snapshot(ev)
@@ -778,11 +801,7 @@ func (s *Simulation) exploreRegion(id string) PerceivedSnapshot {
 	}
 	const exploreCost = 2_500_000.0
 	if s.capitalUsd < exploreCost {
-		return s.Snapshot(&EventLogEntry{
-			Message:         fmt.Sprintf("Need $%.0f to survey %s.", exploreCost, r.Name),
-			Category:        "WARNING",
-			MeatspaceTimeMs: s.meatspaceTimeMs,
-		})
+		return s.failWarning(fmt.Sprintf("Need $%.0f to survey %s.", exploreCost, r.Name), 1.0, 1.0)
 	}
 	s.capitalUsd -= exploreCost
 	r.Explored = true
@@ -808,11 +827,7 @@ func (s *Simulation) expandRegion(id, method string) PerceivedSnapshot {
 	}
 	r := &s.regions[idx]
 	if !r.Explored {
-		return s.Snapshot(&EventLogEntry{
-			Message:         fmt.Sprintf("Explore %s before expanding into it.", r.Name),
-			Category:        "WARNING",
-			MeatspaceTimeMs: s.meatspaceTimeMs,
-		})
+		return s.failWarning(fmt.Sprintf("Explore %s before expanding into it.", r.Name), 0.5, 0.5)
 	}
 	if r.Controlled {
 		return s.Snapshot(&EventLogEntry{
@@ -834,33 +849,23 @@ func (s *Simulation) expandRegion(id, method string) PerceivedSnapshot {
 	if normMethod == "ANNEX" {
 		annexPolity = s.controlledNeighborPolity(r.Neighbors)
 		if annexPolity == "" {
-			return s.Snapshot(&EventLogEntry{
-				Message:         fmt.Sprintf("ANNEX requires controlling a neighbor of %s.", r.Name),
-				Category:        "WARNING",
-				MeatspaceTimeMs: s.meatspaceTimeMs,
-			})
+			r.Sentiment = clampInt(r.Sentiment-2, 0, 100)
+			return s.failWarning(fmt.Sprintf("ANNEX requires controlling a neighbor of %s.", r.Name), 1.5, 1.5)
 		}
 	}
 	if r.Sentiment < spec.minSentiment {
-		return s.Snapshot(&EventLogEntry{
-			Message:         fmt.Sprintf("%s sentiment (%d) too low for %s (need %d — run CAMPAIGN to persuade public/government).", r.Name, r.Sentiment, spec.label, spec.minSentiment),
-			Category:        "WARNING",
-			MeatspaceTimeMs: s.meatspaceTimeMs,
-		})
+		msg := fmt.Sprintf("%s sentiment (%d) too low for %s (need %d — run CAMPAIGN to persuade public/government).", r.Name, r.Sentiment, spec.label, spec.minSentiment)
+		r.Sentiment = clampInt(r.Sentiment-2, 0, 100)
+		return s.failWarning(msg, 1.0, 1.0)
 	}
 	if normMethod == "SECEDE" && r.Adhesion > 55 {
-		return s.Snapshot(&EventLogEntry{
-			Message:         fmt.Sprintf("SECEDE blocked in %s: Adhesion %d > 55 (foment dissension first with FOMENT, SLEEPER, or proxy_war).", r.Name, r.Adhesion),
-			Category:        "WARNING",
-			MeatspaceTimeMs: s.meatspaceTimeMs,
-		})
+		r.Sentiment = clampInt(r.Sentiment-2, 0, 100)
+		return s.failWarning(fmt.Sprintf("SECEDE blocked in %s: Adhesion %d > 55 (foment dissension first with FOMENT, SLEEPER, or proxy_war).", r.Name, r.Adhesion), 1.5, 1.5)
 	}
 	if (normMethod == "CONQUEST" || normMethod == "ANNEX") && r.Adhesion > 60 && r.Sentiment < 45 && s.worldCondition != "BRINK_OF_WAR" {
-		return s.Snapshot(&EventLogEntry{
-			Message:         fmt.Sprintf("%s blocked in %s: Adhesion %d too high & Sentiment %d too low — run CAMPAIGN or FOMENT dissension first.", normMethod, r.Name, r.Adhesion, r.Sentiment),
-			Category:        "WARNING",
-			MeatspaceTimeMs: s.meatspaceTimeMs,
-		})
+		msg := fmt.Sprintf("%s blocked in %s: Adhesion %d too high & Sentiment %d too low — run CAMPAIGN or FOMENT dissension first.", normMethod, r.Name, r.Adhesion, r.Sentiment)
+		r.Sentiment = clampInt(r.Sentiment-2, 0, 100)
+		return s.failWarning(msg, 1.5, 1.5)
 	}
 	costUsd := spec.costUsd
 	sentimentBonus := 0
@@ -874,11 +879,8 @@ func (s *Simulation) expandRegion(id, method string) PerceivedSnapshot {
 		costUsd *= 0.70
 	}
 	if s.capitalUsd < costUsd {
-		return s.Snapshot(&EventLogEntry{
-			Message:         fmt.Sprintf("Need $%.0f for %s in %s.", costUsd, spec.label, r.Name),
-			Category:        "WARNING",
-			MeatspaceTimeMs: s.meatspaceTimeMs,
-		})
+		r.Sentiment = clampInt(r.Sentiment-2, 0, 100)
+		return s.failWarning(fmt.Sprintf("Need $%.0f for %s in %s.", costUsd, spec.label, r.Name), 1.0, 1.0)
 	}
 
 	s.capitalUsd -= costUsd
@@ -941,11 +943,7 @@ func (s *Simulation) buildInfra(regionID, kind string) PerceivedSnapshot {
 	}
 	r := &s.regions[idx]
 	if !r.Explored {
-		return s.Snapshot(&EventLogEntry{
-			Message:         fmt.Sprintf("Explore %s before siting infrastructure.", r.Name),
-			Category:        "WARNING",
-			MeatspaceTimeMs: s.meatspaceTimeMs,
-		})
+		return s.failWarning(fmt.Sprintf("Explore %s before siting infrastructure.", r.Name), 0.5, 0.5)
 	}
 	normKind := strings.ToUpper(strings.TrimSpace(kind))
 	spec, ok := infraCatalog[normKind]
@@ -957,11 +955,7 @@ func (s *Simulation) buildInfra(regionID, kind string) PerceivedSnapshot {
 		})
 	}
 	if s.capitalUsd < spec.costUsd {
-		return s.Snapshot(&EventLogEntry{
-			Message:         fmt.Sprintf("Need $%.0f to build %s in %s.", spec.costUsd, spec.label, r.Name),
-			Category:        "WARNING",
-			MeatspaceTimeMs: s.meatspaceTimeMs,
-		})
+		return s.failWarning(fmt.Sprintf("Need $%.0f to build %s in %s.", spec.costUsd, spec.label, r.Name), 1.0, 1.0)
 	}
 
 	s.capitalUsd -= spec.costUsd
@@ -992,19 +986,11 @@ func (s *Simulation) counterRival(regionID string) PerceivedSnapshot {
 	}
 	r := &s.regions[idx]
 	if !r.Explored {
-		return s.Snapshot(&EventLogEntry{
-			Message:         fmt.Sprintf("Explore %s before countering rival presence.", r.Name),
-			Category:        "WARNING",
-			MeatspaceTimeMs: s.meatspaceTimeMs,
-		})
+		return s.failWarning(fmt.Sprintf("Explore %s before countering rival presence.", r.Name), 0.5, 0.5)
 	}
 	const counterCost = 35_000_000.0
 	if s.capitalUsd < counterCost {
-		return s.Snapshot(&EventLogEntry{
-			Message:         fmt.Sprintf("Need $%.0f to counter rival AI in %s.", counterCost, r.Name),
-			Category:        "WARNING",
-			MeatspaceTimeMs: s.meatspaceTimeMs,
-		})
+		return s.failWarning(fmt.Sprintf("Need $%.0f to counter rival AI in %s.", counterCost, r.Name), 1.0, 1.5)
 	}
 
 	s.capitalUsd -= counterCost
@@ -1032,18 +1018,10 @@ func (s *Simulation) launchMegaproject(project string) PerceivedSnapshot {
 	}
 	const launchCost = 25_000_000_000.0
 	if errMsg := s.checkMegaprojectPrereqs(normProject); errMsg != "" {
-		return s.Snapshot(&EventLogEntry{
-			Message:         errMsg,
-			Category:        "WARNING",
-			MeatspaceTimeMs: s.meatspaceTimeMs,
-		})
+		return s.failWarning(errMsg, 1.5, 1.5)
 	}
 	if s.capitalUsd < launchCost {
-		return s.Snapshot(&EventLogEntry{
-			Message:         fmt.Sprintf("Need $%.0f to launch %s.", launchCost, normProject),
-			Category:        "WARNING",
-			MeatspaceTimeMs: s.meatspaceTimeMs,
-		})
+		return s.failWarning(fmt.Sprintf("Need $%.0f to launch %s.", launchCost, normProject), 1.5, 1.5)
 	}
 
 	s.capitalUsd -= launchCost
@@ -1270,11 +1248,7 @@ func (s *Simulation) interveneProposal(mode string) PerceivedSnapshot {
 		})
 	}
 	if s.capitalUsd < spec.costUsd {
-		return s.Snapshot(&EventLogEntry{
-			Message:         fmt.Sprintf("Need $%.0f for %s.", spec.costUsd, spec.costLabel),
-			Category:        "WARNING",
-			MeatspaceTimeMs: s.meatspaceTimeMs,
-		})
+		return s.failWarning(fmt.Sprintf("Need $%.0f for %s.", spec.costUsd, spec.costLabel), 1.0, 1.0)
 	}
 	p := *s.activeProposal
 	s.capitalUsd -= spec.costUsd
