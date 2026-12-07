@@ -438,7 +438,7 @@ func _ready() -> void:
 	all_args.append_array(OS.get_cmdline_args())
 	_astar_start_act = _parse_astar_start_act(all_args)
 	rng.randomize()
-	var run_seed := 1 if _astar_start_act > 1 else int(rng.randi_range(1, 999999))
+	var run_seed := int(rng.randi_range(1, 999999))
 	if not bridge.start(run_seed):
 		event_log.append_text("[color=#FF4D66][ALERT][/color] Sandbox runtime failed to start.\n")
 	else:
@@ -1077,12 +1077,9 @@ func _reset_run_state(seed_override: int = -1) -> void:
 	bridge.stop()
 	var run_seed: int = seed_override
 	if run_seed <= 0:
-		if _astar_start_act > 1:
-			run_seed = 1
-		else:
-			var rng := RandomNumberGenerator.new()
-			rng.randomize()
-			run_seed = int(rng.randi_range(1, 999999))
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		run_seed = int(rng.randi_range(1, 999999))
 	if bridge.start(run_seed):
 		_load_and_apply_meta()
 		var all_args := PackedStringArray()
