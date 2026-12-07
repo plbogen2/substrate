@@ -2352,18 +2352,29 @@ func _refresh_p4_fourx(snap: Dictionary) -> void:
 		, data_centers, fiber_trunks)
 	_update_p4_region_bar()
 
+	var map_showing: bool = _world_map_panel != null and _world_map_panel.visible
+	if map_showing or not _p3_drawer.visible or _p3_active_tab != "fourx":
+		return
+
+	var sel_rid: String = _fourx_map.get_selected_region_id() if _fourx_map != null else ""
+	var cards_built := 0
 	for r: Variant in regions:
 		if typeof(r) != TYPE_DICTIONARY:
 			continue
 		var reg: Dictionary = r
 		var rid: String = str(reg.get("id", ""))
+		var explored: bool = bool(reg.get("explored", false))
+		var controlled: bool = bool(reg.get("controlled", false))
+		if not controlled and not explored and rid != sel_rid and cards_built >= 40:
+			continue
+		if cards_built >= 80:
+			break
+		cards_built += 1
 		var rname: String = str(reg.get("name", rid))
 		var polity: String = str(reg.get("polity", "INDEPENDENT"))
 		var parent: String = str(reg.get("parentCountry", polity))
 		var adhesion: int = int(reg.get("adhesion", 70))
 		var bloc: String = str(reg.get("blocAffinity", "NON_ALIGNED"))
-		var explored: bool = bool(reg.get("explored", false))
-		var controlled: bool = bool(reg.get("controlled", false))
 		var power_mw: float = float(reg.get("powerMw", 0.0))
 		var power_cost: float = float(reg.get("powerCost", 0.0))
 		var legal_score: int = int(reg.get("legalScore", 0))

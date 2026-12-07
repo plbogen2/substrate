@@ -29,6 +29,11 @@ func main() {
 	var astarIdx int
 	var astarLoaded bool
 	var fullPlanLoaded bool
+	type fullPlanResult struct {
+		cmds []engine.Command
+		seed uint32
+	}
+	var fullPlanCh chan fullPlanResult
 
 	scanner := bufio.NewScanner(os.Stdin)
 	for scanner.Scan() {
@@ -67,6 +72,15 @@ func main() {
 						ffSnap = sim.Execute(c)
 					}
 					astarLoaded = true
+					fullPlanCh = make(chan fullPlanResult, 1)
+					go func(s uint32) {
+						cmds, r := playtest.SolveFullCommands(s)
+						if !r.Solved || len(cmds) == 0 {
+							s = 1
+							cmds, _ = playtest.SolveFullCommands(s)
+						}
+						fullPlanCh <- fullPlanResult{cmds: cmds, seed: s}
+					}(planSeed)
 					_ = enc.Encode(ffSnap)
 					continue
 				}
@@ -91,20 +105,38 @@ func main() {
 					}
 				}
 			} else if !fullPlanLoaded {
-				planSeed := uint32(*seedFlag)
-				fullCmds, res := playtest.SolveFullCommands(planSeed)
-				if !res.Solved || len(fullCmds) == 0 {
-					planSeed = 1
-					fullCmds, _ = playtest.SolveFullCommands(planSeed)
+				if fullPlanCh != nil {
+					select {
+					case res := <-fullPlanCh:
+						sim = engine.NewSimulation(res.seed)
+						astarIdx = 0
+						for astarIdx < len(res.cmds) && sim.Snapshot(nil).Act < 4 {
+							sim.Execute(res.cmds[astarIdx])
+							astarIdx++
+						}
+						astarPlan = res.cmds
+						fullPlanLoaded = true
+					default:
+						// Still precomputing Act 4-6 plan in background; keep ticking smoothly without blocking UI.
+						_ = enc.Encode(sim.Step(0.1))
+						continue
+					}
+				} else {
+					planSeed := uint32(*seedFlag)
+					fullCmds, res := playtest.SolveFullCommands(planSeed)
+					if !res.Solved || len(fullCmds) == 0 {
+						planSeed = 1
+						fullCmds, _ = playtest.SolveFullCommands(planSeed)
+					}
+					sim = engine.NewSimulation(planSeed)
+					astarIdx = 0
+					for astarIdx < len(fullCmds) && sim.Snapshot(nil).Act < 4 {
+						sim.Execute(fullCmds[astarIdx])
+						astarIdx++
+					}
+					astarPlan = fullCmds
+					fullPlanLoaded = true
 				}
-				sim = engine.NewSimulation(planSeed)
-				astarIdx = 0
-				for astarIdx < len(fullCmds) && sim.Snapshot(nil).Act < 4 {
-					sim.Execute(fullCmds[astarIdx])
-					astarIdx++
-				}
-				astarPlan = fullCmds
-				fullPlanLoaded = true
 			}
 			if astarIdx < len(astarPlan) {
 				snap := sim.Execute(astarPlan[astarIdx])
