@@ -29,6 +29,8 @@ func main() {
 	var astarIdx int
 	var astarLoaded bool
 	var fullPlanLoaded bool
+	var humanBot *playtest.HumanBot
+	var humanSnap engine.PerceivedSnapshot
 	type fullPlanResult struct {
 		cmds []engine.Command
 		seed uint32
@@ -47,6 +49,16 @@ func main() {
 				Message:  fmt.Sprintf("Invalid command JSON: %v", err),
 				Category: "ALERT",
 			}))
+			continue
+		}
+		if cmd.Type == "HUMAN_NEXT" {
+			if humanBot == nil {
+				humanBot = playtest.NewHumanBot(uint32(*seedFlag), 0.06)
+				humanSnap = sim.Snapshot(nil)
+			}
+			nextCmd := humanBot.NextCommand(humanSnap)
+			humanSnap = sim.Execute(nextCmd)
+			_ = enc.Encode(humanSnap)
 			continue
 		}
 		if cmd.Type == "ASTAR_NEXT" {

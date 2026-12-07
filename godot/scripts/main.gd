@@ -65,6 +65,7 @@ var _astar_watch_btn: Button = null
 var _astar_watching: bool = false
 var _astar_accum: float = 0.0
 var _astar_start_act: int = 1
+var _human_bot_watching: bool = false
 var _pending_map_op: Dictionary = {}
 
 var _orbit_yaw: float = 0.45
@@ -445,7 +446,11 @@ func _ready() -> void:
 		event_log.append_text("[color=#FF4D66][ALERT][/color] Sandbox runtime failed to start.\n")
 	else:
 		_load_and_apply_meta()
-		if "--astar" in all_args or _astar_start_act > 1:
+		if "--human" in all_args:
+			_human_bot_watching = true
+			_set_astar_watching(true)
+			objective_label.text = "Human-like bot active (snapshot-only, no lookahead)..."
+		elif "--astar" in all_args or _astar_start_act > 1:
 			_set_astar_watching(true)
 			if _astar_start_act > 1:
 				objective_label.text = "Computing A* replay to Act %d..." % _astar_start_act
@@ -554,7 +559,10 @@ func _process(delta: float) -> void:
 		_astar_accum += delta
 		if _astar_accum >= _astar_interval_for_act(astar_act):
 			_astar_accum = 0.0
-			bridge.send_command({"type": "ASTAR_NEXT", "optionId": str(_astar_start_act)})
+			if _human_bot_watching:
+				bridge.send_command({"type": "HUMAN_NEXT"})
+			else:
+				bridge.send_command({"type": "ASTAR_NEXT", "optionId": str(_astar_start_act)})
 	bridge.poll()
 
 func _on_matrix_gui_input(event: InputEvent) -> void:
@@ -1090,7 +1098,11 @@ func _reset_run_state(seed_override: int = -1) -> void:
 		var all_args := PackedStringArray()
 		all_args.append_array(OS.get_cmdline_user_args())
 		all_args.append_array(OS.get_cmdline_args())
-		if "--astar" in all_args or _astar_start_act > 1:
+		if "--human" in all_args:
+			_human_bot_watching = true
+			_set_astar_watching(true)
+			objective_label.text = "Human-like bot active (snapshot-only, no lookahead)..."
+		elif "--astar" in all_args or _astar_start_act > 1:
 			_set_astar_watching(true)
 			if _astar_start_act > 1:
 				objective_label.text = "Computing A* replay to Act %d..." % _astar_start_act
