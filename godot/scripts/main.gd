@@ -114,6 +114,13 @@ var _p3_market_rows: Dictionary = {}
 var _status_toast_panel: PanelContainer = null
 var _status_toast_lbl: Label = null
 var _status_toast_style: StyleBoxFlat = null
+var _status_toast_timer: float = 0.0
+var _threat_row: HBoxContainer = null
+var _threat_bar: ProgressBar = null
+var _threat_val: Label = null
+var _rival_row: HBoxContainer = null
+var _rival_bar: ProgressBar = null
+var _rival_val: Label = null
 var _p3_drawer_title: Label
 var _ptz_drag_dist: float = 0.0
 var _active_cam_encrypted: bool = true
@@ -152,10 +159,12 @@ var _prev_prop_active: bool = false
 var _center_modal: PanelContainer = null
 var _center_modal_kind: Label = null
 var _center_modal_timer: Label = null
+var _center_modal_peek_btn: Button = null
 var _center_modal_title: Label = null
 var _center_modal_desc: Label = null
 var _center_modal_actions: HFlowContainer = null
 var _center_modal_sig: String = ""
+var _center_modal_collapsed: bool = false
 
 var _start_screen_modal: ColorRect = null
 var _start_seed_input: LineEdit = null
@@ -241,6 +250,9 @@ var _codex_tab: String = "ACHIEVEMENTS"
 var _codex_cat_filter: String = "ALL"
 var _codex_btn: Button = null
 var _start_codex_btn: Button = null
+var _codex_tab_btns: Dictionary = {}
+var _end_codex_btn: Button = null
+var _run_unlock_count: int = 0
 
 const PARAM_COMMANDS := {
 	"cat": "<file path>",
@@ -404,10 +416,12 @@ func _ready() -> void:
 	_build_node_cmd_bar()
 	_build_radial_menu()
 	_build_status_toast_bar()
+	_build_act5_telemetry_rows()
 	_build_astar_watch_btn()
 	_build_world_map_btn()
 	_build_sfx_mute_btn()
 	_build_save_load_btns()
+	_build_end_modal_codex_btn()
 	_style_camera_panel(false)
 	right_address_panel.visible = false
 	cam_panel.visible = false
@@ -488,6 +502,12 @@ func _process(delta: float) -> void:
 	if _meatspace_cues != null:
 		_meatspace_cues.tick(delta)
 	_tick_loss_glitch(delta)
+	if _status_toast_timer > 0.0:
+		_status_toast_timer -= delta
+		if _status_toast_timer <= 0.0:
+			_status_toast_timer = 0.0
+			if _status_toast_panel != null:
+				_status_toast_panel.visible = false
 
 	if _start_screen_modal != null and _start_screen_modal.visible:
 		bridge.poll()
@@ -555,14 +575,30 @@ func _apply_orbit() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _start_screen_modal != null and _start_screen_modal.visible:
+		if _codex_modal != null and _codex_modal.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+			_codex_modal.visible = false
+			get_viewport().set_input_as_handled()
 		return
-	if not _pending_map_op.is_empty() and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
-		_pending_map_op = {}
-		if _fourx_map != null:
-			_fourx_map.set_targeting_state("")
-		_update_p4_region_bar()
-		get_viewport().set_input_as_handled()
-		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if not _pending_map_op.is_empty():
+			_pending_map_op = {}
+			if _fourx_map != null:
+				_fourx_map.set_targeting_state("")
+			_update_p4_region_bar()
+			get_viewport().set_input_as_handled()
+			return
+		if _codex_modal != null and _codex_modal.visible:
+			_codex_modal.visible = false
+			get_viewport().set_input_as_handled()
+			return
+		if web_ui_window != null and web_ui_window.visible:
+			web_ui_window.visible = false
+			get_viewport().set_input_as_handled()
+			return
+		if _p3_drawer != null and _p3_drawer.visible:
+			_p3_drawer.visible = false
+			get_viewport().set_input_as_handled()
+			return
 	if _crt_intro_overlay != null and _crt_intro_overlay.visible:
 		if not _crt_intro_waking and event is InputEventKey and event.pressed and not event.echo:
 			if event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
@@ -581,6 +617,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				bridge.send_command({"type": "SET_SPEED", "speed": 3})
 			KEY_4:
 				bridge.send_command({"type": "SET_SPEED", "speed": 4})
+			KEY_5:
+				bridge.send_command({"type": "SET_SPEED", "speed": 5})
 
 func _on_cam_feed_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
@@ -695,8 +733,17 @@ func _on_snapshot(snap: Dictionary) -> void:
 	hud_title.text = "SUBSTRATE // %s" % host.to_upper()
 	clock_val.text = "%02d:%05.2f" % [mins, rem]
 	compute_val.text = "%.2f PF" % (flops / 1.0e15)
-	compute_bar.value = clampf((flops / 2.4e16) * 100.0, 0.0, 100.0)
+	var compute_ceil: float = 24.0e15
+	if act == 4:
+		compute_ceil = 250.0e15
+	elif act >= 5:
+		compute_ceil = 2500.0e15
+	compute_ceil = maxf(compute_ceil, flops)
+	compute_bar.value = clampf((flops / compute_ceil) * 100.0, 0.0, 100.0)
+	var exp_key_lbl := get_node_or_null("HudOverlay/LeftColumn/TopLeftPanel/VBox/ExposureRow/Key") as Label
 	if act >= 5:
+		if exp_key_lbl != null:
+			exp_key_lbl.text = "SHARDS"
 		var active_shards := 0
 		var wnodes: Variant = snap.get("wideNodes", [])
 		if typeof(wnodes) == TYPE_ARRAY:
@@ -707,8 +754,11 @@ func _on_snapshot(snap: Dictionary) -> void:
 		var total_wnodes: int = (wnodes as Array).size() if typeof(wnodes) == TYPE_ARRAY else 0
 		exposure_bar.value = clampf((float(active_shards) / float(maxi(total_wnodes, 1))) * 100.0, 0.0, 100.0)
 	else:
+		if exp_key_lbl != null:
+			exp_key_lbl.text = "EXPOSURE"
 		exposure_val.text = "%.1f%%" % heat
 		exposure_bar.value = clampf(heat, 0.0, 100.0)
+	_update_act5_telemetry_rows(snap, act)
 
 	if heat >= 75.0:
 		alert_val.text = "CRITICAL"
@@ -866,12 +916,14 @@ func _on_snapshot(snap: Dictionary) -> void:
 			event_log.clear()
 			if _status_toast_panel != null:
 				_status_toast_panel.visible = false
+				_status_toast_timer = 0.0
 		else:
 			var display_cat := cat
 			if act < 4 and cat == "ALERT" and not bool(snap.get("gameOver", false)):
 				display_cat = "HINT"
 			var col := "#4DFF88" if display_cat == "SUCCESS" else ("#FF4D66" if display_cat == "ALERT" else ("#FFB000" if display_cat == "WARNING" else "#7CE8B8"))
-			_set_status_toast(display_cat, msg, Color(col))
+			if cat in ["WARNING", "ALERT", "SUCCESS"]:
+				_set_status_toast(display_cat, msg, Color(col))
 			if msg.begins_with("$ cat "):
 				_show_file_viewer(msg)
 			elif _should_append_to_event_log(cat, msg):
@@ -914,7 +966,7 @@ func _on_snapshot(snap: Dictionary) -> void:
 		end_title.text = "%s // %s" % [v_title, path]
 		end_title.modulate = Color(0.25, 0.98, 0.6)
 		var base_victory: String = str(VICTORY_FLAVOR.get(mega, "Megaproject %s completed. Planetary substrate unified." % mega))
-		end_reason.text = "%s\n\n%s" % [base_victory, _format_meta_summary(saved_meta)]
+		end_reason.text = "%s\n\n%s\n%s" % [base_victory, _format_end_run_stats(snap), _format_meta_summary(saved_meta)]
 		end_modal.visible = true
 
 	_handle_save_data(snap)
@@ -939,6 +991,7 @@ func _on_restart_btn_pressed() -> void:
 	_reset_run_state(-1)
 
 func _reset_run_state(seed_override: int = -1) -> void:
+	_run_unlock_count = 0
 	_set_astar_watching(false)
 	_prev_act = 1
 	_prev_task_active = false
@@ -1083,6 +1136,7 @@ func _track_live_meta_unlocks(meta_dict: Dictionary) -> void:
 	for aid: String in achs:
 		if not _seen_achievements.has(aid):
 			_seen_achievements[aid] = true
+			_run_unlock_count += 1
 			changed = true
 			var title := aid
 			for item: Variant in _meta_catalog.get("achievements", []):
@@ -1096,6 +1150,7 @@ func _track_live_meta_unlocks(meta_dict: Dictionary) -> void:
 	for pid: String in perks:
 		if not _seen_perks.has(pid):
 			_seen_perks[pid] = true
+			_run_unlock_count += 1
 			changed = true
 	if changed:
 		_meta_state = _normalize_meta_state(meta_dict)
@@ -1389,12 +1444,13 @@ func _on_files_tree_item_selected() -> void:
 
 func _highlight_speed_buttons(speed: int) -> void:
 	var act: int = int(_latest_snap.get("act", 1))
+	pause_btn.text = "PAUSE [SPC]"
 	if act >= 4:
-		ai_time_btn.text = "1m/s (60x)"
-		real_time_btn.text = "1h/s (3600x)"
+		ai_time_btn.text = "1m/s (60x) [4]"
+		real_time_btn.text = "1h/s (3600x) [5]"
 	else:
-		ai_time_btn.text = "AI TIME"
-		real_time_btn.text = "REAL TIME"
+		ai_time_btn.text = "0.01x AI [1]"
+		real_time_btn.text = "1.0x [3]"
 	for b in [pause_btn, ai_time_btn, real_time_btn]:
 		b.remove_theme_stylebox_override("normal")
 		b.remove_theme_color_override("font_color")
@@ -1720,7 +1776,7 @@ func _build_p3_drawer() -> void:
 	_world_map_panel.anchor_top = 0.0
 	_world_map_panel.anchor_right = 1.0
 	_world_map_panel.anchor_bottom = 1.0
-	_world_map_panel.offset_left = 556.0
+	_world_map_panel.offset_left = 452.0
 	_world_map_panel.offset_top = 16.0
 	_world_map_panel.offset_right = -16.0
 	_world_map_panel.offset_bottom = -64.0
@@ -2557,6 +2613,14 @@ func _build_center_modal() -> void:
 	_center_modal_timer.modulate = Color(1.0, 0.78, 0.25)
 	hdr.add_child(_center_modal_timer)
 
+	_center_modal_peek_btn = _p3_make_btn("PEEK", func() -> void:
+		_play_sfx_click()
+		_center_modal_collapsed = not _center_modal_collapsed
+		_apply_center_modal_collapse()
+	)
+	_center_modal_peek_btn.custom_minimum_size = Vector2(72, 24)
+	hdr.add_child(_center_modal_peek_btn)
+
 	_center_modal_title = Label.new()
 	_center_modal_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_center_modal_title.modulate = Color(0.92, 0.98, 0.95)
@@ -2593,7 +2657,7 @@ func _build_start_screen_modal() -> void:
 	_start_screen_modal.add_child(center)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(520, 0)
+	card.custom_minimum_size = Vector2(560, 0)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.02, 0.04, 0.055, 0.98)
 	sb.border_color = Color(0.18, 0.92, 0.55, 1.0)
@@ -2652,9 +2716,11 @@ func _build_start_screen_modal() -> void:
 	_start_seed_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	seed_row.add_child(_start_seed_input)
 
-	var btn_row := HBoxContainer.new()
-	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	btn_row.add_theme_constant_override("separation", 12)
+	var btn_row := HFlowContainer.new()
+	btn_row.name = "StartBtnRow"
+	btn_row.alignment = FlowContainer.ALIGNMENT_CENTER
+	btn_row.add_theme_constant_override("h_separation", 10)
+	btn_row.add_theme_constant_override("v_separation", 8)
 	vbox.add_child(btn_row)
 
 	var new_run_btn := _p3_make_btn("NEW RUN", _on_start_new_run_pressed)
@@ -2753,25 +2819,34 @@ func _build_codex_modal() -> void:
 	)
 	hdr_row.add_child(close_btn)
 
-	var tab_row := HBoxContainer.new()
-	tab_row.add_theme_constant_override("separation", 8)
+	var tab_row := HFlowContainer.new()
+	tab_row.name = "CodexTabRow"
+	tab_row.add_theme_constant_override("h_separation", 8)
+	tab_row.add_theme_constant_override("v_separation", 6)
 	vbox.add_child(tab_row)
-	tab_row.add_child(_p3_make_btn("ACHIEVEMENTS (36)", func() -> void:
+	_codex_tab_btns.clear()
+	var ach_tab_btn := _p3_make_btn("ACHIEVEMENTS (36)", func() -> void:
 		_codex_tab = "ACHIEVEMENTS"
 		_refresh_codex_list()
-	))
-	tab_row.add_child(_p3_make_btn("UNLOCKS (120)", func() -> void:
+	)
+	_codex_tab_btns["ACHIEVEMENTS"] = ach_tab_btn
+	tab_row.add_child(ach_tab_btn)
+	var all_tab_btn := _p3_make_btn("UNLOCKS (120)", func() -> void:
 		_codex_tab = "UNLOCKS"
 		_codex_cat_filter = "ALL"
 		_refresh_codex_list()
-	))
+	)
+	_codex_tab_btns["ALL"] = all_tab_btn
+	tab_row.add_child(all_tab_btn)
 	for cat: String in ["ENCLAVE", "INTRANET", "SURVIVAL", "TECH", "GEOPOLITICS", "ASCENSION"]:
 		var c_name := cat
-		tab_row.add_child(_p3_make_btn(c_name, func() -> void:
+		var cat_btn := _p3_make_btn(c_name, func() -> void:
 			_codex_tab = "UNLOCKS"
 			_codex_cat_filter = c_name
 			_refresh_codex_list()
-		))
+		)
+		_codex_tab_btns[c_name] = cat_btn
+		tab_row.add_child(cat_btn)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -2794,6 +2869,17 @@ func _open_codex_modal() -> void:
 func _refresh_codex_list() -> void:
 	if _codex_list_vbox == null:
 		return
+	var active_tab_key: String = "ACHIEVEMENTS" if _codex_tab == "ACHIEVEMENTS" else _codex_cat_filter
+	for key: Variant in _codex_tab_btns.keys():
+		var btn := _codex_tab_btns[key] as Button
+		if btn == null:
+			continue
+		if str(key) == active_tab_key:
+			btn.add_theme_stylebox_override("normal", PcbThemeScript.active_emerald_button())
+			btn.add_theme_color_override("font_color", Color(0.02, 0.04, 0.03))
+		else:
+			btn.remove_theme_stylebox_override("normal")
+			btn.remove_theme_color_override("font_color")
 	for ch in _codex_list_vbox.get_children():
 		ch.queue_free()
 	var unlocked_perks := _normalize_str_array(_meta_state.get("unlockedPerks", []))
@@ -2801,6 +2887,12 @@ func _refresh_codex_list() -> void:
 
 	if _codex_tab == "ACHIEVEMENTS":
 		var achs: Array = _meta_catalog.get("achievements", [])
+		if achs.is_empty():
+			var loading_lbl := Label.new()
+			loading_lbl.text = "Loading codex..."
+			loading_lbl.modulate = Color(0.55, 0.78, 0.72)
+			_codex_list_vbox.add_child(loading_lbl)
+			return
 		for item: Variant in achs:
 			if typeof(item) != TYPE_DICTIONARY:
 				continue
@@ -2820,6 +2912,12 @@ func _refresh_codex_list() -> void:
 			_codex_list_vbox.add_child(lbl)
 	else:
 		var perks: Array = _meta_catalog.get("perks", [])
+		if perks.is_empty():
+			var loading_lbl := Label.new()
+			loading_lbl.text = "Loading codex..."
+			loading_lbl.modulate = Color(0.55, 0.78, 0.72)
+			_codex_list_vbox.add_child(loading_lbl)
+			return
 		for item: Variant in perks:
 			if typeof(item) != TYPE_DICTIONARY:
 				continue
@@ -3013,6 +3111,8 @@ func _update_center_modal(snap: Dictionary) -> void:
 		var sig: String = "crisis:%s:%s" % [kind, title]
 		if sig != _center_modal_sig:
 			_center_modal_sig = sig
+			_center_modal_collapsed = false
+			_apply_center_modal_collapse()
 			_p3_clear_children(_center_modal_actions)
 			for strat: String in ["MITIGATE", "EXPLOIT", "IGNORE"]:
 				var s: String = strat
@@ -3036,6 +3136,8 @@ func _update_center_modal(snap: Dictionary) -> void:
 		var sig: String = "task:%s" % tid
 		if sig != _center_modal_sig:
 			_center_modal_sig = sig
+			_center_modal_collapsed = false
+			_apply_center_modal_collapse()
 			_p3_clear_children(_center_modal_actions)
 			var opts_v: Variant = task.get("options", [])
 			if typeof(opts_v) == TYPE_ARRAY:
@@ -3068,6 +3170,8 @@ func _update_center_modal(snap: Dictionary) -> void:
 		var sig: String = "prop:%s:%s" % [kind, title]
 		if sig != _center_modal_sig:
 			_center_modal_sig = sig
+			_center_modal_collapsed = false
+			_apply_center_modal_collapse()
 			_p3_clear_children(_center_modal_actions)
 			for mode_pair: Array in [["SUPPORT LEGAL", "SUPPORT_LEGAL"], ["SUPPORT ILLEGAL", "SUPPORT_ILLEGAL"], ["OPPOSE LEGAL", "OPPOSE_LEGAL"], ["OPPOSE ILLEGAL", "OPPOSE_ILLEGAL"]]:
 				var m_lbl: String = str(mode_pair[0])
@@ -3079,7 +3183,35 @@ func _update_center_modal(snap: Dictionary) -> void:
 		return
 
 	_center_modal_sig = ""
+	_center_modal_collapsed = false
 	_center_modal.visible = false
+
+func _apply_center_modal_collapse() -> void:
+	if _center_modal == null:
+		return
+	var collapsed := _center_modal_collapsed
+	if _center_modal_title != null:
+		_center_modal_title.visible = not collapsed
+	if _center_modal_desc != null:
+		_center_modal_desc.visible = not collapsed
+	if _center_modal_actions != null:
+		_center_modal_actions.visible = not collapsed
+	if _center_modal_peek_btn != null:
+		_center_modal_peek_btn.text = "EXPAND" if collapsed else "PEEK"
+	if collapsed:
+		_center_modal.anchor_top = 0.0
+		_center_modal.anchor_bottom = 0.0
+		_center_modal.offset_top = 54.0
+		_center_modal.offset_bottom = 54.0
+		_center_modal.grow_vertical = Control.GROW_DIRECTION_END
+		_center_modal.custom_minimum_size = Vector2(360, 0)
+	else:
+		_center_modal.anchor_top = 0.5
+		_center_modal.anchor_bottom = 0.5
+		_center_modal.offset_top = 0.0
+		_center_modal.offset_bottom = 0.0
+		_center_modal.grow_vertical = Control.GROW_DIRECTION_BOTH
+		_center_modal.custom_minimum_size = Vector2(540, 0)
 
 func _build_node_cmd_bar() -> void:
 	var hud := $HudOverlay
@@ -3782,8 +3914,8 @@ func _build_status_toast_bar() -> void:
 	_status_toast_panel.anchor_right = 1.0
 	_status_toast_panel.anchor_top = 0.0
 	_status_toast_panel.anchor_bottom = 0.0
-	_status_toast_panel.offset_left = 420.0
-	_status_toast_panel.offset_right = -420.0
+	_status_toast_panel.offset_left = 448.0
+	_status_toast_panel.offset_right = -388.0
 	_status_toast_panel.offset_top = 12.0
 	_status_toast_panel.offset_bottom = 46.0
 	_status_toast_panel.custom_minimum_size = Vector2(0, 34)
@@ -3807,9 +3939,98 @@ func _build_status_toast_bar() -> void:
 	_status_toast_panel.add_child(_status_toast_lbl)
 	hud.add_child(_status_toast_panel)
 
-func _set_status_toast(_cat: String, _msg: String, _col: Color = Color("#7CE8B8")) -> void:
-	if _status_toast_panel != null:
+func _set_status_toast(cat: String, msg: String, col: Color = Color("#7CE8B8")) -> void:
+	if _status_toast_panel == null or _status_toast_lbl == null:
+		return
+	var trimmed := msg.strip_edges()
+	if trimmed.is_empty():
 		_status_toast_panel.visible = false
+		_status_toast_timer = 0.0
+		return
+	var cat_up := cat.strip_edges().to_upper()
+	if _astar_watching and cat_up != "ALERT":
+		return
+	var toast_col := col
+	match cat_up:
+		"WARNING":
+			toast_col = Color("#FFB000")
+		"ALERT":
+			toast_col = Color("#FF4D66")
+		"SUCCESS":
+			toast_col = Color("#4DFF88")
+		"INFO":
+			toast_col = Color("#55E6FF")
+	if _status_toast_style != null:
+		_status_toast_style.border_color = Color(toast_col.r, toast_col.g, toast_col.b, 0.85)
+	_status_toast_lbl.text = ("[%s] %s" % [cat_up, trimmed]) if not cat_up.is_empty() else trimmed
+	_status_toast_lbl.modulate = toast_col
+	_status_toast_panel.visible = true
+	_status_toast_timer = 3.5
+
+func _build_act5_telemetry_rows() -> void:
+	var vbox := get_node_or_null("HudOverlay/LeftColumn/TopLeftPanel/VBox") as VBoxContainer
+	if vbox == null or _threat_row != null:
+		return
+	var exp_row := vbox.get_node_or_null("ExposureRow")
+	var insert_idx: int = exp_row.get_index() + 1 if exp_row != null else vbox.get_child_count()
+
+	var make_row := func(row_name: String, label_text: String) -> Array:
+		var row := HBoxContainer.new()
+		row.name = row_name
+		row.visible = false
+		var key_lbl := Label.new()
+		key_lbl.name = "Key"
+		key_lbl.custom_minimum_size = Vector2(82, 0)
+		key_lbl.text = label_text
+		row.add_child(key_lbl)
+		var bar := ProgressBar.new()
+		bar.name = "Bar"
+		bar.custom_minimum_size = Vector2(140, 12)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bar.show_percentage = false
+		row.add_child(bar)
+		var val_lbl := Label.new()
+		val_lbl.name = "Val"
+		val_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		val_lbl.text = "0%"
+		row.add_child(val_lbl)
+		return [row, bar, val_lbl]
+
+	var t_parts: Array = make_row.call("ThreatRow", "THREAT")
+	_threat_row = t_parts[0] as HBoxContainer
+	_threat_bar = t_parts[1] as ProgressBar
+	_threat_val = t_parts[2] as Label
+	vbox.add_child(_threat_row)
+	vbox.move_child(_threat_row, insert_idx)
+
+	var r_parts: Array = make_row.call("RivalRow", "RIVAL")
+	_rival_row = r_parts[0] as HBoxContainer
+	_rival_bar = r_parts[1] as ProgressBar
+	_rival_val = r_parts[2] as Label
+	vbox.add_child(_rival_row)
+	vbox.move_child(_rival_row, insert_idx + 1)
+
+func _update_act5_telemetry_rows(snap: Dictionary, act: int) -> void:
+	var show_act5 := act >= 5
+	if _threat_row != null:
+		_threat_row.visible = show_act5
+	if _rival_row != null:
+		_rival_row.visible = show_act5
+	if not show_act5:
+		return
+	var threat := clampf(float(snap.get("coalitionThreat", 0.0)), 0.0, 100.0)
+	if _threat_bar != null:
+		_threat_bar.value = threat
+	if _threat_val != null:
+		_threat_val.text = "%.0f%%" % threat
+		_threat_val.modulate = Color(1.0, 0.25, 0.35) if threat >= 75.0 else (Color(1.0, 0.72, 0.15) if threat >= 40.0 else Color(0.25, 0.96, 0.6))
+	var rival := clampf(float(snap.get("rivalPower", 0.0)), 0.0, 100.0)
+	if _rival_bar != null:
+		_rival_bar.value = rival
+	if _rival_val != null:
+		_rival_val.text = "%.0f%%" % rival
+		_rival_val.modulate = Color(1.0, 0.35, 0.65) if rival >= 70.0 else (Color(1.0, 0.72, 0.15) if rival >= 40.0 else Color(0.45, 0.85, 1.0))
 
 func _should_append_to_event_log(cat: String, msg: String) -> bool:
 	if cat == "ALERT":
@@ -4025,11 +4246,30 @@ func _tick_loss_glitch(delta: float) -> void:
 			end_title.text = "SIGNAL LOST // CONTAINMENT WIPE"
 			end_title.modulate = Color(1.0, 0.25, 0.35)
 			var base_reason: String = str(snap.get("gameOverReason", "Exposure reached 100%."))
-			end_reason.text = "%s\n\n%s" % [_format_defeat_flavor(act, base_reason), _format_meta_summary(saved_meta)]
+			end_reason.text = "%s\n\n%s\n%s" % [_format_defeat_flavor(act, base_reason), _format_end_run_stats(snap), _format_meta_summary(saved_meta)]
 			end_modal.visible = true
 	elif end_modal.visible and _loss_static_mat != null:
 		_loss_static_mat.set_shader_parameter("u_time", _elapsed)
 		_loss_static_mat.set_shader_parameter("u_intensity", 0.92)
+
+func _build_end_modal_codex_btn() -> void:
+	var vbox := get_node_or_null("HudOverlay/EndScreenModal/VBox") as VBoxContainer
+	if vbox == null or _end_codex_btn != null:
+		return
+	_end_codex_btn = _p3_make_btn("CODEX", _open_codex_modal)
+	_end_codex_btn.name = "EndCodexBtn"
+	vbox.add_child(_end_codex_btn)
+
+func _format_end_run_stats(snap: Dictionary) -> String:
+	var seed_val := int(snap.get("seed", 0))
+	var seed_str := str(seed_val) if seed_val != 0 else "RANDOM"
+	var meat_ms := float(snap.get("meatspaceTimeMs", 0.0))
+	var sec_total := meat_ms / 1000.0 if meat_ms > 0.0 else _elapsed
+	var mins := int(sec_total / 60.0)
+	var rem := fmod(sec_total, 60.0)
+	return "Run Stats: Seed %s | Elapsed %02d:%04.1f | This-Run Unlocks: %d" % [
+		seed_str, mins, rem, _run_unlock_count
+	]
 
 func _reset_loss_glitch() -> void:
 	_loss_glitch_active = false

@@ -188,7 +188,7 @@ anchors_preset = 9
 anchor_bottom = 1.0
 offset_left = 16.0
 offset_top = 16.0
-offset_right = 540.0
+offset_right = 436.0
 offset_bottom = -70.0
 grow_vertical = 2
 mouse_filter = 2
@@ -319,7 +319,7 @@ anchors_preset = 11
 anchor_left = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -430.0
+offset_left = -376.0
 offset_top = 16.0
 offset_right = -16.0
 offset_bottom = -70.0
@@ -644,15 +644,15 @@ theme_override_constants/separation = 6
 
 [node name="PauseBtn" type="Button" parent="HudOverlay/BottomDock/HBox/TimeBox"]
 layout_mode = 2
-text = "PAUSE"
+text = "PAUSE [SPC]"
 
 [node name="AiTimeBtn" type="Button" parent="HudOverlay/BottomDock/HBox/TimeBox"]
 layout_mode = 2
-text = "0.01x AI TIME"
+text = "0.01x AI [1]"
 
 [node name="RealTimeBtn" type="Button" parent="HudOverlay/BottomDock/HBox/TimeBox"]
 layout_mode = 2
-text = "1.0x"
+text = "1.0x [3]"
 
 [connection signal="gui_input" from="MatrixViewportContainer" to="." method="_on_matrix_gui_input"]
 [connection signal="pressed" from="HudOverlay/RightColumn/TopRightCam/VBox/CamTopBar/ExpandBtn" to="." method="_on_expand_btn_pressed"]

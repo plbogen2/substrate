@@ -55,6 +55,18 @@ const RIVAL_ALERT_THRESHOLD: float = 35.0
 const NODE_BASE_RADIUS: float = 5.5
 const HIT_RADIUS: float = 12.0
 const DC_HIT_RADIUS: float = 10.0
+const GLOBE_DEFAULT_LON: float = -35.0
+const GLOBE_DEFAULT_LAT: float = 22.0
+const GLOBE_DEFAULT_ZOOM: float = 1.0
+const GLOBE_MIN_ZOOM: float = 0.78
+const GLOBE_MAX_ZOOM: float = 4.8
+const LABEL_ZOOM_SECONDARY: float = 1.6
+const LABEL_ZOOM_SUBNATIONAL: float = 2.2
+const MICRO_REGIONS: Dictionary = {
+	"REG_SGP": true,
+	"REG_LUX": true,
+	"REG_MLT": true,
+}
 const MAP_PAD_LEFT: float = 18.0
 const MAP_PAD_RIGHT: float = 18.0
 const MAP_PAD_TOP: float = 28.0
@@ -689,9 +701,9 @@ var _hovered_id: String = ""
 var _hovered_dc_id: String = ""
 var _selected_id: String = ""
 var _anim_time: float = 0.0
-var _globe_lon: float = -35.0
-var _globe_lat: float = 22.0
-var _globe_zoom: float = 1.0
+var _globe_lon: float = GLOBE_DEFAULT_LON
+var _globe_lat: float = GLOBE_DEFAULT_LAT
+var _globe_zoom: float = GLOBE_DEFAULT_ZOOM
 var _megaproject: String = ""
 var _megaproject_pct: float = 0.0
 var _targeting_prompt: String = ""
@@ -804,6 +816,12 @@ func _gui_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
 		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed and mb.double_click:
+				if _is_globe_panned_or_zoomed():
+					reset_globe_view()
+					_dragging_globe = false
+					accept_event()
+					return
 			if mb.pressed:
 				_dragging_globe = true
 				_globe_press_pos = mb.position
@@ -835,13 +853,44 @@ func _gui_input(event: InputEvent) -> void:
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
 			_dragging_globe = mb.pressed
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
-			_globe_zoom = clampf(_globe_zoom + 0.14, 0.78, 2.6)
+			var zoom_step: float = 0.15 * maxf(1.0, _globe_zoom * 0.45)
+			_globe_zoom = clampf(_globe_zoom + zoom_step, GLOBE_MIN_ZOOM, GLOBE_MAX_ZOOM)
 			_recompute_positions()
 			queue_redraw()
+			accept_event()
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
-			_globe_zoom = clampf(_globe_zoom - 0.14, 0.78, 2.6)
+			var zoom_step: float = 0.15 * maxf(1.0, _globe_zoom * 0.45)
+			_globe_zoom = clampf(_globe_zoom - zoom_step, GLOBE_MIN_ZOOM, GLOBE_MAX_ZOOM)
 			_recompute_positions()
 			queue_redraw()
+			accept_event()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if event is InputEventKey:
+		var ke: InputEventKey = event
+		if ke.pressed and not ke.echo and ke.keycode == KEY_R and not ke.ctrl_pressed and not ke.alt_pressed and not ke.meta_pressed:
+			if _is_globe_panned_or_zoomed():
+				reset_globe_view()
+				var vp: Viewport = get_viewport()
+				if vp != null:
+					vp.set_input_as_handled()
+
+
+func _is_globe_panned_or_zoomed() -> bool:
+	return not is_equal_approx(_globe_zoom, GLOBE_DEFAULT_ZOOM) \
+		or not is_equal_approx(_globe_lon, GLOBE_DEFAULT_LON) \
+		or not is_equal_approx(_globe_lat, GLOBE_DEFAULT_LAT)
+
+
+func reset_globe_view() -> void:
+	_globe_lon = GLOBE_DEFAULT_LON
+	_globe_lat = GLOBE_DEFAULT_LAT
+	_globe_zoom = GLOBE_DEFAULT_ZOOM
+	_recompute_positions()
+	queue_redraw()
 
 
 func _sphere_xyz(lon: float, lat: float) -> Vector3:
@@ -1206,6 +1255,10 @@ func _resolve_lon_lat(rid: String, reg: Dictionary, index: int) -> Vector2:
 	return Vector2(-150.0 + float(col) * 27.0, 60.0 - float(row) * 11.0)
 
 
+func _effective_hit_radius(base_radius: float) -> float:
+	return base_radius * clampf(1.0 + (_globe_zoom - 1.0) * 0.12, 1.0, 1.35)
+
+
 func _hit_test(pos: Vector2) -> String:
 	for cp: Dictionary in _country_projected:
 		var crid: String = str(cp.get("reg_id", ""))
@@ -1213,16 +1266,24 @@ func _hit_test(pos: Vector2) -> String:
 			var cpoly: PackedVector2Array = cp["poly"]
 			if cpoly.size() >= 3 and Geometry2D.is_point_in_polygon(pos, cpoly):
 				return crid
+	var hit_r: float = _effective_hit_radius(HIT_RADIUS)
+	var hit_r_sq: float = hit_r * hit_r
 	var best_id: String = ""
-	var best_dist_sq: float = HIT_RADIUS * HIT_RADIUS
+	var best_dist_sq: float = hit_r_sq
+	var best_priority: int = -1
+	var prefer_small: bool = _globe_zoom >= LABEL_ZOOM_SECONDARY
 	for reg: Dictionary in _regions:
 		var rid: String = str(reg.get("id", ""))
 		if not _node_positions.has(rid):
 			continue
 		var d_sq: float = pos.distance_squared_to(_node_positions[rid])
-		if d_sq <= best_dist_sq:
+		if d_sq > hit_r_sq:
+			continue
+		var prio: int = 1 if (prefer_small and (SUBREGION_PARENTS.has(rid) or MICRO_REGIONS.has(rid))) else 0
+		if best_id.is_empty() or d_sq + 4.0 < best_dist_sq or (absf(d_sq - best_dist_sq) <= 4.0 and prio > best_priority):
 			best_dist_sq = d_sq
 			best_id = rid
+			best_priority = prio
 	if not best_id.is_empty():
 		return best_id
 	for cp: Dictionary in _country_projected:
@@ -1235,8 +1296,9 @@ func _hit_test(pos: Vector2) -> String:
 
 
 func _hit_test_dc(pos: Vector2) -> String:
+	var hit_r: float = _effective_hit_radius(DC_HIT_RADIUS)
 	var best_id: String = ""
-	var best_dist_sq: float = DC_HIT_RADIUS * DC_HIT_RADIUS
+	var best_dist_sq: float = hit_r * hit_r
 	for dc: Dictionary in _data_centers:
 		var dcid: String = str(dc.get("id", ""))
 		if not _dc_positions.has(dcid):
@@ -1727,6 +1789,27 @@ func _draw_megaproject_fx() -> void:
 		draw_arc(_globe_center, _globe_radius + 14.0, -_anim_time * 0.3, -_anim_time * 0.3 + TAU * p, 72, Color(halo_col.r, halo_col.g, halo_col.b, halo_col.a * 0.55), 1.2, true)
 
 func _draw_data_centers() -> void:
+	for reg: Dictionary in _regions:
+		var rid: String = str(reg.get("id", ""))
+		if not _node_positions.has(rid):
+			continue
+		var is_micro: bool = MICRO_REGIONS.has(rid)
+		var is_sub: bool = SUBREGION_PARENTS.has(rid)
+		var is_focus: bool = (rid == _hovered_id or rid == _selected_id)
+		if not is_micro and not is_focus and not (is_sub and _globe_zoom >= LABEL_ZOOM_SECONDARY):
+			continue
+		var rpos: Vector2 = _node_positions[rid]
+		var rctrl: bool = bool(reg.get("controlled", false))
+		var rexp: bool = bool(reg.get("explored", false))
+		var rcol: Color = _resolve_node_color(str(reg.get("blocAffinity", "NON_ALIGNED")), str(reg.get("polity", "")), rexp, rctrl)
+		var rad: float = 3.2 if is_focus else (2.8 if is_micro else 2.4)
+		draw_circle(rpos, rad + 0.6, COLOR_NODE_SHADOW)
+		draw_circle(rpos, rad, rcol)
+		if rid == _selected_id:
+			draw_arc(rpos, rad + 3.2, 0.0, TAU, 18, Color(0.92, 1.0, 0.96, 0.95), 1.4, true)
+		elif rid == _hovered_id:
+			draw_arc(rpos, rad + 2.8, 0.0, TAU, 18, Color(0.65, 0.92, 0.85, 0.85), 1.2, true)
+
 	for dc: Dictionary in _data_centers:
 		var dcid: String = str(dc.get("id", ""))
 		if not _dc_positions.has(dcid):
@@ -1744,20 +1827,82 @@ func _draw_data_centers() -> void:
 			draw_rect(Rect2(pos - Vector2(1.5, 1.5), Vector2(3.0, 3.0)), COLOR_EMERALD, true)
 
 
+func _try_place_label(font: Font, pos: Vector2, text: String, font_size: int, col: Color, placed: Array[Rect2], bounds: Rect2) -> bool:
+	if text.is_empty():
+		return false
+	var sz: Vector2 = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	var draw_pos := pos + Vector2(6.0, 3.0)
+	var label_rect := Rect2(draw_pos.x - 2.0, draw_pos.y - sz.y, sz.x + 6.0, sz.y + 4.0)
+	if not bounds.encloses(label_rect):
+		return false
+	for existing: Rect2 in placed:
+		if existing.intersects(label_rect):
+			return false
+	draw_string(font, draw_pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, col)
+	placed.append(label_rect)
+	return true
+
+
 func _draw_node_labels() -> void:
 	var font: Font = get_theme_default_font()
 	if font == null:
 		return
+	var placed: Array[Rect2] = []
+	var bounds := Rect2(6.0, 26.0, maxf(size.x - 12.0, 40.0), maxf(size.y - 52.0, 40.0))
+
+	# 1. Hovered / selected items get top priority
+	if _hovered_dc_id != "" and _dc_positions.has(_hovered_dc_id):
+		for dc: Dictionary in _data_centers:
+			if str(dc.get("id", "")) == _hovered_dc_id:
+				var city: String = str(dc.get("city", _hovered_dc_id)).split(",")[0]
+				_try_place_label(font, _dc_positions[_hovered_dc_id], city, 9, COLOR_HUB_LABEL_ACTIVE, placed, bounds)
+				break
+	for focus_rid: String in [_hovered_id, _selected_id]:
+		if focus_rid != "" and _node_positions.has(focus_rid) and _region_by_id.has(focus_rid):
+			var freg: Dictionary = _region_by_id[focus_rid]
+			_try_place_label(font, _node_positions[focus_rid], str(freg.get("name", focus_rid)), 9, COLOR_HUB_LABEL_ACTIVE, placed, bounds)
+
+	# 2. Controlled Data Centers (decluttered at all zoom levels)
 	for dc: Dictionary in _data_centers:
 		var dcid: String = str(dc.get("id", ""))
-		if not _dc_positions.has(dcid):
+		if dcid == _hovered_dc_id or not _dc_positions.has(dcid):
 			continue
-		var pos: Vector2 = _dc_positions[dcid]
-		var city: String = str(dc.get("city", dcid)).split(",")[0]
-		var controlled: bool = bool(dc.get("controlled", false))
-		if controlled or dcid == _hovered_dc_id:
-			var col: Color = COLOR_HUB_LABEL_ACTIVE if controlled else COLOR_HUB_LABEL
-			draw_string(font, pos + Vector2(6.0, 3.0), city, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, col)
+		if bool(dc.get("controlled", false)):
+			var city: String = str(dc.get("city", dcid)).split(",")[0]
+			_try_place_label(font, _dc_positions[dcid], city, 9, COLOR_HUB_LABEL_ACTIVE, placed, bounds)
+
+	# 3. Controlled primary regions
+	for reg: Dictionary in _regions:
+		var rid: String = str(reg.get("id", ""))
+		if rid == _hovered_id or rid == _selected_id or not _node_positions.has(rid):
+			continue
+		if bool(reg.get("controlled", false)) and not SUBREGION_PARENTS.has(rid):
+			_try_place_label(font, _node_positions[rid], str(reg.get("name", rid)), 9, COLOR_HUB_LABEL_ACTIVE, placed, bounds)
+
+	# 4. Medium+ zoom: discovered unclaimed DCs, micro-regions, and explored primary regions
+	if _globe_zoom >= LABEL_ZOOM_SECONDARY:
+		for dc: Dictionary in _data_centers:
+			var dcid: String = str(dc.get("id", ""))
+			if dcid == _hovered_dc_id or bool(dc.get("controlled", false)) or not _dc_positions.has(dcid):
+				continue
+			var city: String = str(dc.get("city", dcid)).split(",")[0]
+			_try_place_label(font, _dc_positions[dcid], city, 9, COLOR_HUB_LABEL, placed, bounds)
+		for reg: Dictionary in _regions:
+			var rid: String = str(reg.get("id", ""))
+			if rid == _hovered_id or rid == _selected_id or bool(reg.get("controlled", false)) or not _node_positions.has(rid):
+				continue
+			if MICRO_REGIONS.has(rid) or (not SUBREGION_PARENTS.has(rid) and bool(reg.get("explored", false))):
+				_try_place_label(font, _node_positions[rid], str(reg.get("name", rid)), 9, COLOR_MUTED, placed, bounds)
+
+	# 5. High zoom: reveal sub-national region labels cleanly
+	if _globe_zoom >= LABEL_ZOOM_SUBNATIONAL:
+		for reg: Dictionary in _regions:
+			var rid: String = str(reg.get("id", ""))
+			if rid == _hovered_id or rid == _selected_id or not _node_positions.has(rid):
+				continue
+			if SUBREGION_PARENTS.has(rid):
+				var col: Color = COLOR_HUB_LABEL_ACTIVE if bool(reg.get("controlled", false)) else COLOR_HUB_LABEL
+				_try_place_label(font, _node_positions[rid], str(reg.get("name", rid)), 9, col, placed, bounds)
 
 
 func _resolve_node_color(bloc: String, polity: String, explored: bool, controlled: bool) -> Color:
@@ -1815,11 +1960,18 @@ func _draw_header_and_legend() -> void:
 		{"label": "ADH<=45", "col": COLOR_AMBER, "ring": true},
 		{"label": "RIVAL>=35", "col": COLOR_RED_ALERT, "ring": true},
 	]
+	var transformed: bool = _is_globe_panned_or_zoomed()
+	var zoom_txt: String = ("ZOOM %.1fx [R]" % _globe_zoom) if transformed else ("ZOOM %.1fx" % _globe_zoom)
+	var zoom_w: float = font.get_string_size(zoom_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+	var zoom_col: Color = COLOR_HUB_LABEL if transformed else COLOR_MUTED
+	draw_string(font, Vector2(bar_rect.end.x - zoom_w - 8.0, ly), zoom_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, zoom_col)
+
+	var legend_max_x: float = bar_rect.end.x - zoom_w - 18.0
 	for item: Dictionary in legend_items:
 		var col: Color = item.get("col", COLOR_MUTED)
 		var lbl: String = str(item.get("label", ""))
 		var item_w: float = float(lbl.length()) * 6.2 + 22.0
-		if lx + item_w > bar_rect.end.x - 6.0:
+		if lx + item_w > legend_max_x:
 			break
 		var dot_pos := Vector2(lx + 4.0, ly - 4.0)
 		if bool(item.get("sq", false)):

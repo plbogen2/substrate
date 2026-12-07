@@ -105,13 +105,17 @@ var _trace_pulses: Array[TracePulse] = []
 var _trace_streams: Array[TraceStream] = []
 var _orbital_halos: Array[OrbitalHalo] = []
 var _selection_rings: Dictionary = {}
+var _hover_rings: Dictionary = {}
+var _node_labels: Dictionary = {}
 var _selected_id: String = ""
+var _hovered_id: String = ""
 var _elapsed_time: float = 0.0
 var _environment_initialized: bool = false
 var _shared_streak_mesh: BoxMesh = null
 var _shared_halo_mesh: TorusMesh = null
 var _shared_beam_mesh: CylinderMesh = null
 var _shared_pick_shape: BoxShape3D = null
+var _shared_core_pick_shape: BoxShape3D = null
 var _shared_selection_mesh: TorusMesh = null
 
 func _ensure_streak_mesh() -> BoxMesh:
@@ -150,6 +154,13 @@ func _ensure_pick_shape() -> BoxShape3D:
 		shape.size = Vector3(1.5, 2.2, 1.5)
 		_shared_pick_shape = shape
 	return _shared_pick_shape
+
+func _ensure_core_pick_shape() -> BoxShape3D:
+	if _shared_core_pick_shape == null:
+		var shape: BoxShape3D = BoxShape3D.new()
+		shape.size = Vector3(2.4, 4.6, 2.4)
+		_shared_core_pick_shape = shape
+	return _shared_core_pick_shape
 
 func _ensure_selection_mesh() -> TorusMesh:
 	if _shared_selection_mesh == null:
@@ -190,6 +201,12 @@ func set_selected_node(node_id: String) -> void:
 	_selected_id = node_id
 	_update_selection_visuals()
 
+func set_hovered_node(node_id: String) -> void:
+	if _hovered_id == node_id:
+		return
+	_hovered_id = node_id
+	_update_hover_visuals()
+
 func _update_selection_visuals() -> void:
 	for key_var: Variant in _selection_rings.keys():
 		var key: String = str(key_var)
@@ -198,6 +215,41 @@ func _update_selection_visuals() -> void:
 			var ring: MeshInstance3D = ring_var as MeshInstance3D
 			if is_instance_valid(ring):
 				ring.visible = (not _selected_id.is_empty() and key == _selected_id)
+	_update_hover_visuals()
+
+func _update_hover_visuals() -> void:
+	for key_var: Variant in _hover_rings.keys():
+		var key: String = str(key_var)
+		var ring_var: Variant = _hover_rings.get(key_var, null)
+		if ring_var is MeshInstance3D:
+			var ring: MeshInstance3D = ring_var as MeshInstance3D
+			if is_instance_valid(ring):
+				var is_hovered: bool = (not _hovered_id.is_empty() and key == _hovered_id and key != _selected_id)
+				ring.visible = is_hovered
+	for key_var: Variant in _node_labels.keys():
+		var key: String = str(key_var)
+		var lbl_var: Variant = _node_labels.get(key_var, null)
+		if lbl_var is Label3D:
+			var lbl: Label3D = lbl_var as Label3D
+			if is_instance_valid(lbl):
+				var is_hovered: bool = (not _hovered_id.is_empty() and key == _hovered_id)
+				lbl.scale = Vector3.ONE * (1.12 if is_hovered else 1.0)
+
+func _update_hover_from_cursor() -> void:
+	if not is_inside_tree():
+		return
+	var vp: Viewport = get_viewport()
+	if vp == null:
+		return
+	var cam: Camera3D = vp.get_camera_3d()
+	if cam == null:
+		return
+	var mouse_pos: Vector2 = vp.get_mouse_position()
+	if not vp.get_visible_rect().has_point(mouse_pos):
+		set_hovered_node("")
+		return
+	var hit: Dictionary = pick_node(cam, mouse_pos)
+	set_hovered_node(str(hit.get("id", "")))
 
 func _init_networld_environment(cluster_root: Node3D) -> void:
 	var net_world: Node = cluster_root.get_parent()
@@ -242,6 +294,8 @@ func sync_nodes(cluster_root: Node3D, traces_root: Node3D, nodes: Array) -> void
 	_trace_streams.clear()
 	_orbital_halos.clear()
 	_selection_rings.clear()
+	_hover_rings.clear()
+	_node_labels.clear()
 
 	_spawn_core_pick_body(cluster_root)
 
@@ -256,6 +310,7 @@ func tick(delta: float, pulse_boost: float) -> void:
 	if delta <= 0.0:
 		return
 	_elapsed_time += delta
+	_update_hover_from_cursor()
 	var boost: float = clampf(pulse_boost, 0.0, 4.0)
 	var speed_mult: float = 1.0 + boost * 1.65
 
@@ -299,6 +354,7 @@ func _compute_signature(nodes: Array) -> String:
 			continue
 		var d: Dictionary = raw_node as Dictionary
 		var node_id: String = str(d.get("id", ""))
+		var node_name: String = str(d.get("name", ""))
 		var role: String = str(d.get("role", ""))
 		var px: float = float(d.get("posX", 0.0))
 		var pz: float = float(d.get("posZ", 0.0))
@@ -306,8 +362,12 @@ func _compute_signature(nodes: Array) -> String:
 		var accessed: bool = bool(d.get("accessed", false))
 		var locked: bool = bool(d.get("locked", false))
 		var hardened: bool = bool(d.get("hardened", false))
-		parts.append("%s|%s|%.2f|%.2f|%d%d%d%d" % [
+		var wide_node: bool = bool(d.get("wideNode", false))
+		var rented: bool = bool(d.get("rented", false))
+		var has_shard: bool = bool(d.get("hasShard", false))
+		parts.append("%s|%s|%s|%.2f|%.2f|%d%d%d%d%d%d%d" % [
 			node_id,
+			node_name,
 			role,
 			px,
 			pz,
@@ -315,6 +375,9 @@ func _compute_signature(nodes: Array) -> String:
 			1 if accessed else 0,
 			1 if locked else 0,
 			1 if hardened else 0,
+			1 if wide_node else 0,
+			1 if rented else 0,
+			1 if has_shard else 0,
 		])
 	return ";".join(parts)
 
@@ -328,16 +391,20 @@ func _spawn_core_pick_body(cluster_root: Node3D) -> void:
 	}
 	var core_body: StaticBody3D = StaticBody3D.new()
 	core_body.name = "CorePickBody"
-	core_body.position = Vector3(0.0, 0.75, 0.0)
+	core_body.position = Vector3(0.0, 2.3, 0.0)
 	core_body.set_meta("node_data", core_data)
 	var core_col: CollisionShape3D = CollisionShape3D.new()
-	core_col.shape = _ensure_pick_shape()
+	core_col.shape = _ensure_core_pick_shape()
 	core_body.add_child(core_col)
 	cluster_root.add_child(core_body)
 
 	var core_ring: MeshInstance3D = _create_selection_ring("CORE")
 	core_ring.scale = Vector3(1.45, 1.0, 1.45)
 	cluster_root.add_child(core_ring)
+
+	var core_hover_ring: MeshInstance3D = _create_hover_ring("CORE")
+	core_hover_ring.scale = Vector3(1.45, 1.0, 1.45)
+	cluster_root.add_child(core_hover_ring)
 
 	# Iconic Phase 0 Home Node Symbol: Octahedral AI Core Prism + Dual Gyroscopic Halos + Corner Bus Pylons
 	var emerald_glow: StandardMaterial3D = _make_material(Color(0.16, 0.96, 0.58, 1.0), 0.15, 0.15, Color(0.16, 0.96, 0.58, 1.0), 3.4)
@@ -394,6 +461,7 @@ func _spawn_core_pick_body(cluster_root: Node3D) -> void:
 	home_lbl.name = "HomeCoreLabel"
 	home_lbl.position = Vector3(0.0, 4.15, 0.0)
 	home_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	home_lbl.no_depth_test = true
 	home_lbl.text = "◈ SUBSTRATE // HOME CORE ◈"
 	home_lbl.font_size = 26
 	home_lbl.pixel_size = 0.011
@@ -401,6 +469,7 @@ func _spawn_core_pick_body(cluster_root: Node3D) -> void:
 	home_lbl.outline_size = 6
 	home_lbl.outline_modulate = Color(0.02, 0.04, 0.05, 0.95)
 	cluster_root.add_child(home_lbl)
+	_node_labels["CORE"] = home_lbl
 
 	_add_holo_beacon(
 		cluster_root,
@@ -438,6 +507,18 @@ func _create_selection_ring(node_id: String) -> MeshInstance3D:
 	if not node_id.is_empty():
 		_selection_rings[node_id] = sel_ring
 	return sel_ring
+
+func _create_hover_ring(node_id: String) -> MeshInstance3D:
+	var hover_ring: MeshInstance3D = MeshInstance3D.new()
+	hover_ring.mesh = _ensure_selection_mesh()
+	hover_ring.position = Vector3(0.0, 0.07, 0.0)
+	hover_ring.scale = Vector3(1.08, 1.0, 1.08)
+	var mat: StandardMaterial3D = _make_holo_material(Color(0.65, 0.98, 1.0, 1.0), 0.35, 1.2)
+	hover_ring.material_override = mat
+	hover_ring.visible = (not _hovered_id.is_empty() and node_id == _hovered_id and node_id != _selected_id)
+	if not node_id.is_empty():
+		_hover_rings[node_id] = hover_ring
+	return hover_ring
 
 func _clear_children(root: Node3D) -> void:
 	for child: Node in root.get_children():
@@ -917,21 +998,26 @@ func _spawn_node_visuals(
 	body.add_child(col)
 	tower_root.add_child(body)
 
-	# Selection highlight ring
+	# Selection & hover highlight rings
 	var sel_ring: MeshInstance3D = _create_selection_ring(node_id)
 	tower_root.add_child(sel_ring)
+	var hover_ring: MeshInstance3D = _create_hover_ring(node_id)
+	tower_root.add_child(hover_ring)
 
 	# Floating Label3D above tower antenna
 	var label: Label3D = Label3D.new()
 	label.text = "%s\n[%s]" % [display_id.to_upper(), style.status_tag]
 	label.position = Vector3(0.0, label_y, 0.0)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
 	label.font_size = 34
 	label.pixel_size = 0.0085
 	label.modulate = style.emission.lightened(0.25)
 	label.outline_modulate = Color(0.02, 0.03, 0.04, 0.95)
 	label.outline_size = 8
 	tower_root.add_child(label)
+	if not node_id.is_empty():
+		_node_labels[node_id] = label
 
 	# L-shaped mitered PCB traces from (0, 0.03, 0) to (px, 0.03, pz)
 	var origin_pt: Vector3 = Vector3(0.0, TRACE_Y, 0.0)

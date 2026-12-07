@@ -17,6 +17,7 @@ var _hub_panel: PanelContainer = null
 var _title_lbl: Label = null
 var _sub_lbl: Label = null
 var _petal_layer: Control = null
+var _open_tween: Tween = null
 
 func _init() -> void:
 	visible = false
@@ -109,6 +110,8 @@ func open_menu(screen_pos: Vector2, title: String, subtitle: String, actions: Ar
 		btn.text = str(act_d.get("label", "ACTION"))
 		btn.disabled = bool(act_d.get("disabled", false))
 		btn.tooltip_text = str(act_d.get("tooltip", ""))
+		btn.clip_text = true
+		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		btn.add_theme_font_size_override("font_size", 11)
 		var b_acc: Color = act_d.get("accent", _accent) as Color
 		_style_petal_btn(btn, b_acc)
@@ -129,6 +132,19 @@ func open_menu(screen_pos: Vector2, title: String, subtitle: String, actions: Ar
 		btn.position = pt - b_sz * 0.5
 
 	visible = true
+	if _open_tween != null and _open_tween.is_valid():
+		_open_tween.kill()
+	if is_inside_tree():
+		pivot_offset = _center_pos
+		scale = Vector2(0.92, 0.92)
+		modulate.a = 0.0
+		_open_tween = create_tween()
+		_open_tween.set_parallel(true)
+		_open_tween.tween_property(self, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_open_tween.tween_property(self, "modulate:a", 1.0, 0.10).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	else:
+		scale = Vector2.ONE
+		modulate.a = 1.0
 	queue_redraw()
 
 func hide_menu() -> void:
@@ -176,8 +192,17 @@ func _style_petal_btn(btn: Button, accent: Color) -> void:
 	hov.bg_color = Color(accent.r * 0.22, accent.g * 0.28, accent.b * 0.24, 0.98)
 	hov.border_color = Color(accent.r, accent.g, accent.b, 1.0)
 	hov.set_border_width_all(2)
+	var dis := norm.duplicate() as StyleBoxFlat
+	dis.bg_color = Color(0.025, 0.038, 0.038, 0.72)
+	dis.border_color = Color(accent.r * 0.35, accent.g * 0.35, accent.b * 0.35, 0.38)
+	var foc := norm.duplicate() as StyleBoxFlat
+	foc.border_color = Color(accent.r, accent.g, accent.b, 0.92)
+	foc.set_border_width_all(2)
 	btn.add_theme_stylebox_override("normal", norm)
 	btn.add_theme_stylebox_override("hover", hov)
 	btn.add_theme_stylebox_override("pressed", hov)
+	btn.add_theme_stylebox_override("disabled", dis)
+	btn.add_theme_stylebox_override("focus", foc)
 	btn.add_theme_color_override("font_color", Color(0.88, 0.98, 0.94, 1.0))
 	btn.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 1.0, 1.0))
+	btn.add_theme_color_override("font_disabled_color", Color(0.46, 0.58, 0.56, 0.85))

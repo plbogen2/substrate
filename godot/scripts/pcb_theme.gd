@@ -34,17 +34,18 @@ static func build_theme() -> Theme:
 	var btn_hover: StyleBoxFlat = _make_button_style(OBSIDIAN_BTN_HOVER_BG, BORDER_BRIGHT_CYAN)
 	var btn_pressed: StyleBoxFlat = _make_button_style(OBSIDIAN_BTN_PRESS_BG, BORDER_ACTIVE_EMERALD)
 	var btn_disabled: StyleBoxFlat = _make_button_style(OBSIDIAN_BTN_DISABLED_BG, BORDER_DISABLED)
+	var btn_focus: StyleBoxFlat = _make_button_style(OBSIDIAN_BTN_BG, Color(0.22, 0.76, 0.62, 0.92))
 
 	t.set_stylebox("normal", "Button", btn_normal)
 	t.set_stylebox("hover", "Button", btn_hover)
 	t.set_stylebox("pressed", "Button", btn_pressed)
 	t.set_stylebox("disabled", "Button", btn_disabled)
-	t.set_stylebox("focus", "Button", btn_hover)
+	t.set_stylebox("focus", "Button", btn_focus)
 
 	t.set_color("font_color", "Button", Color(0.86, 0.96, 0.92))
 	t.set_color("font_hover_color", "Button", Color(0.28, 0.98, 0.74))
 	t.set_color("font_pressed_color", "Button", Color(0.92, 1.0, 0.96))
-	t.set_color("font_disabled_color", "Button", Color(0.35, 0.45, 0.48))
+	t.set_color("font_disabled_color", "Button", Color(0.50, 0.62, 0.64))
 	t.set_color("font_color", "Label", Color(0.86, 0.94, 0.91))
 
 	# TabBar: crisp top-rounded obsidian-glass tabs with emerald/cyan highlight
@@ -62,7 +63,7 @@ static func build_theme() -> Theme:
 	t.set_color("font_unselected_color", "TabBar", Color(0.64, 0.78, 0.75))
 	t.set_color("font_hovered_color", "TabBar", Color(0.28, 0.98, 0.74))
 	t.set_color("font_selected_color", "TabBar", Color(0.90, 1.0, 0.95))
-	t.set_color("font_disabled_color", "TabBar", Color(0.32, 0.42, 0.45))
+	t.set_color("font_disabled_color", "TabBar", Color(0.48, 0.60, 0.62))
 	t.set_constant("h_separation", "TabBar", 4)
 
 	# LineEdit
@@ -71,7 +72,7 @@ static func build_theme() -> Theme:
 	t.set_stylebox("normal", "LineEdit", input_normal)
 	t.set_stylebox("focus", "LineEdit", input_focus)
 	t.set_color("font_color", "LineEdit", Color(0.90, 0.98, 0.95))
-	t.set_color("font_placeholder_color", "LineEdit", Color(0.38, 0.50, 0.48))
+	t.set_color("font_placeholder_color", "LineEdit", Color(0.52, 0.66, 0.63))
 
 	# ProgressBar: deep obsidian track + crisp emerald/cyan fill
 	var bar_bg: StyleBoxFlat = _make_flat(OBSIDIAN_TRACK_BG, BORDER_EMERALD_CYAN, 3, 2, 2)
@@ -90,14 +91,48 @@ static func build_theme() -> Theme:
 	t.set_stylebox("normal", "RichTextLabel", rtl_bg)
 	t.set_constant("line_separation", "RichTextLabel", 4)
 
-	# VScrollBar
+	# VScrollBar & HScrollBar
 	var sb_track: StyleBoxFlat = _make_flat(OBSIDIAN_TRACK_BG, Color(0.0, 0.0, 0.0, 0.0), 3, 4, 0, 0)
 	var sb_grab: StyleBoxFlat = _make_flat(Color(0.16, 0.56, 0.42, 0.85), Color(0.0, 0.0, 0.0, 0.0), 3, 0, 0, 0)
 	var sb_grab_hi: StyleBoxFlat = _make_flat(Color(0.24, 0.94, 0.68, 1.0), Color(0.0, 0.0, 0.0, 0.0), 3, 0, 0, 0)
-	t.set_stylebox("scroll", "VScrollBar", sb_track)
-	t.set_stylebox("grabber", "VScrollBar", sb_grab)
-	t.set_stylebox("grabber_highlight", "VScrollBar", sb_grab_hi)
-	t.set_stylebox("grabber_pressed", "VScrollBar", sb_grab_hi)
+	for sb_type: String in ["VScrollBar", "HScrollBar"]:
+		t.set_stylebox("scroll", sb_type, sb_track)
+		t.set_stylebox("grabber", sb_type, sb_grab)
+		t.set_stylebox("grabber_highlight", sb_type, sb_grab_hi)
+		t.set_stylebox("grabber_pressed", sb_type, sb_grab_hi)
+
+	# CheckBox & OptionButton
+	for cb_type: String in ["CheckBox", "OptionButton"]:
+		t.set_stylebox("normal", cb_type, btn_normal)
+		t.set_stylebox("hover", cb_type, btn_hover)
+		t.set_stylebox("pressed", cb_type, btn_pressed)
+		t.set_stylebox("disabled", cb_type, btn_disabled)
+		t.set_stylebox("focus", cb_type, btn_focus)
+		t.set_color("font_color", cb_type, Color(0.86, 0.96, 0.92))
+		t.set_color("font_hover_color", cb_type, Color(0.28, 0.98, 0.74))
+		t.set_color("font_pressed_color", cb_type, Color(0.92, 1.0, 0.96))
+		t.set_color("font_disabled_color", cb_type, Color(0.50, 0.62, 0.64))
+
+	# PopupMenu
+	var pop_sep: StyleBoxFlat = _make_flat(BORDER_EMERALD_DIM, BORDER_EMERALD_DIM, 0, 0, 0, 0)
+	pop_sep.content_margin_top = 1.0
+	pop_sep.content_margin_bottom = 1.0
+	t.set_stylebox("panel", "PopupMenu", popup_sb)
+	t.set_stylebox("hover", "PopupMenu", btn_hover)
+	t.set_stylebox("separator", "PopupMenu", pop_sep)
+	t.set_color("font_color", "PopupMenu", Color(0.86, 0.96, 0.92))
+	t.set_color("font_hover_color", "PopupMenu", Color(0.28, 0.98, 0.74))
+	t.set_color("font_disabled_color", "PopupMenu", Color(0.50, 0.62, 0.64))
+	t.set_color("font_accelerator_color", "PopupMenu", Color(0.52, 0.70, 0.66))
+
+	# TooltipPanel & TooltipLabel
+	var tip_sb: StyleBoxFlat = _make_panel_style(Color(0.015, 0.028, 0.040, 0.97), BORDER_EMERALD_CYAN)
+	tip_sb.content_margin_left = 10.0
+	tip_sb.content_margin_right = 10.0
+	tip_sb.content_margin_top = 6.0
+	tip_sb.content_margin_bottom = 6.0
+	t.set_stylebox("panel", "TooltipPanel", tip_sb)
+	t.set_color("font_color", "TooltipLabel", Color(0.88, 0.96, 0.93))
 
 	return t
 

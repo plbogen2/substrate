@@ -97,7 +97,7 @@ func setup(room: Node3D) -> void:
 	_npc_tag = room.get_node_or_null("ResearcherNPC/NpcTag") as Label3D
 	for lbl: Label3D in [_printer_tag, _racks_tag, _desk_tag, _npc_tag]:
 		if lbl != null:
-			lbl.visible = false
+			lbl.visible = true
 
 	var lab_light: Light3D = room.get_node_or_null("LabLight") as Light3D
 	_lab_light = lab_light
@@ -107,6 +107,7 @@ func setup(room: Node3D) -> void:
 	_ensure_station_props(room)
 	_ensure_printer_beacon(room)
 	_ensure_racks_indicator(room)
+	_update_tags()
 	_apply_cues()
 
 
@@ -207,6 +208,7 @@ func _ensure_racks_indicator(room: Node3D) -> void:
 
 func _update_tags() -> void:
 	if _printer_tag != null:
+		_printer_tag.visible = true
 		if _printer_fault:
 			_printer_tag.text = "3D PRINTER (FAB-02) // FAULT"
 			_printer_tag.modulate = PRINTER_FAULT_RED
@@ -215,6 +217,7 @@ func _update_tags() -> void:
 			_printer_tag.modulate = PRINTER_OK_COLOR
 
 	if _racks_tag != null:
+		_racks_tag.visible = true
 		var heat_pct: float = clampf(_audit_heat, 0.0, 100.0)
 		var status_suffix: String = ""
 		if _throttled:
@@ -231,9 +234,12 @@ func _update_tags() -> void:
 			_racks_tag.modulate = RACKS_OK_COLOR
 
 	if _desk_tag != null:
+		_desk_tag.visible = true
 		_desk_tag.text = "WORKSTATION + STICKY NOTE"
+		_desk_tag.modulate = Color(0.75, 0.82, 0.88, 0.72) if _researcher_state == "AT_DESK" else STICKY_NOTE_YELLOW
 
 	if _npc_tag != null:
+		_npc_tag.visible = true
 		if _researcher_state == "AT_DESK":
 			_npc_tag.text = "RESEARCHER [AT DESK]"
 			_npc_tag.modulate = NPC_AT_DESK_COLOR
@@ -388,8 +394,6 @@ func _apply_npc_posture() -> void:
 			_npc_right_arm.rotation_degrees = Vector3(-10.0 + 4.0 * cos(_blink_time * 2.3), 0.0, 0.0)
 		if _npc_head_group != null:
 			_npc_head_group.rotation_degrees = Vector3(5.0, 12.0 * sin(_blink_time * 0.8), 0.0)
-		if _npc_head_group != null:
-			_npc_head_group.rotation_degrees = Vector3.ZERO
 
 
 func _ensure_station_props(room: Node3D) -> void:
@@ -476,7 +480,7 @@ func _setup_snoop_targets(room: Node3D) -> void:
 			"pos": Vector3(2.36, 0.745, -1.59),
 			"rot_y": 11.0,
 			"text": "SSH: 7K4-BAST",
-			"color": Color(0.10, 0.08, 0.02, 1.0),
+			"color": Color(1.0, 0.94, 0.32, 1.0),
 		},
 		{
 			"cam_id": "CAM_PRINTER_3D",
@@ -501,10 +505,10 @@ func _setup_snoop_targets(room: Node3D) -> void:
 		lbl.position = pos + Vector3(0, 0.08, 0)
 		lbl.visible = false
 		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.text = "[EXTRACTED]"
+		lbl.text = str(sp["text"])
 		lbl.font_size = 16
 		lbl.pixel_size = 0.0024
-		lbl.modulate = Color(0.24, 0.98, 0.60, 1.0)
+		lbl.modulate = sp["color"]
 		lbl.outline_size = 4
 		lbl.outline_modulate = Color(0.02, 0.04, 0.05, 0.95)
 		room.add_child(lbl)
@@ -544,6 +548,8 @@ func set_camera_snooped(cam_id: String, snooped: bool) -> void:
 	var lbl: Label3D = entry["label"]
 	if lbl == null:
 		return
+	lbl.text = str(entry.get("default_text", ""))
+	lbl.modulate = entry.get("default_color", Color(0.24, 0.98, 0.60, 1.0))
 	lbl.visible = snooped
 
 func set_lab_code_clue(clue_text: String, solved: bool) -> void:

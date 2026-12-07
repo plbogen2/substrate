@@ -2,6 +2,7 @@ class_name SoundFx
 extends Node
 
 const MIX_RATE: float = 22050.0
+const PREFS_PATH: String = "user://audio_prefs.cfg"
 
 var _player: AudioStreamPlayer
 var _playback: AudioStreamGeneratorPlayback
@@ -9,12 +10,14 @@ var _muted: bool = false
 var _tts_voice_id: String = ""
 
 func _ready() -> void:
+	_load_mute_pref()
 	_player = AudioStreamPlayer.new()
 	var gen := AudioStreamGenerator.new()
 	gen.mix_rate = MIX_RATE
 	gen.buffer_length = 0.35
 	_player.stream = gen
 	_player.volume_db = -10.0
+	_player.stream_paused = _muted
 	add_child(_player)
 	if DisplayServer.get_name() != "headless":
 		_player.play()
@@ -30,9 +33,25 @@ func _init_tts_voice() -> void:
 	if not all_voices.is_empty():
 		_tts_voice_id = str(all_voices[0].get("id", ""))
 
+func _load_mute_pref() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(PREFS_PATH) == OK:
+		_muted = bool(cfg.get_value("audio", "muted", false))
+
+func _save_mute_pref() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(PREFS_PATH)
+	cfg.set_value("audio", "muted", _muted)
+	cfg.save(PREFS_PATH)
+
 func set_muted(muted: bool) -> void:
 	_muted = muted
+	_save_mute_pref()
+	if _player != null:
+		_player.stream_paused = muted
 	if muted:
+		if _playback != null:
+			_playback.clear_buffer()
 		stop_speech()
 
 func is_muted() -> bool:

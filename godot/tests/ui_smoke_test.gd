@@ -22,6 +22,31 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 
+	# 0. StartScreenModal, CodexModal, SoundFx mute toggle, StatusToastBar
+	_assert(main._start_screen_modal != null, "StartScreenModal should be built")
+	if main._start_screen_modal != null:
+		_assert(main._start_screen_modal.find_child("StartBtnRow", true, false) is HFlowContainer, "StartScreenModal button row should be HFlowContainer")
+	main._open_codex_modal()
+	_assert(main._codex_modal != null and main._codex_modal.visible, "CodexModal should open via _open_codex_modal")
+	_assert(main._codex_tab_btns.has("ACHIEVEMENTS") and main._codex_tab_btns.has("ALL"), "CodexModal should track tab buttons for highlight")
+	var esc_ev := InputEventKey.new()
+	esc_ev.pressed = true
+	esc_ev.keycode = KEY_ESCAPE
+	main._unhandled_input(esc_ev)
+	_assert(not main._codex_modal.visible, "KEY_ESCAPE should close CodexModal")
+
+	if main._sound_fx != null and main._sfx_mute_btn != null:
+		var was_muted: bool = main._sound_fx.is_muted()
+		main._toggle_sfx_mute()
+		_assert(main._sound_fx.is_muted() != was_muted, "SoundFx mute toggle should flip is_muted()")
+		main._toggle_sfx_mute()
+		_assert(main._sound_fx.is_muted() == was_muted, "SoundFx mute toggle should restore original state")
+
+	main._set_status_toast("WARNING", "Test toast")
+	_assert(main._status_toast_panel != null and main._status_toast_panel.visible, "StatusToastBar should become visible on WARNING")
+	main._process(4.0)
+	_assert(not main._status_toast_panel.visible, "StatusToastBar should auto-hide after 3.5s")
+
 	# 1. Act 1: Stealth HUD, CORE radial actions, deduce dialog, NPC walking
 	var snap_a1 := _base_snap(1)
 	snap_a1["pinholes"] = [
@@ -41,6 +66,8 @@ func _run() -> void:
 	_assert(not _has_label(core_actions, "SCRUB LOGS"), "CORE should hide SCRUB LOGS at 0% heat")
 
 	main._open_node_radial_menu({"id": "CORE", "name": "CORE", "role": "MODEL"}, Vector2(200, 200))
+	_assert(main._radial_menu != null and main._radial_menu.visible and main._radial_menu._petal_layer.get_child_count() == core_actions.size(), "RadialMenu should render petal buttons for CORE actions")
+	main._radial_menu.hide_menu()
 	main._open_deduce_pin_dialog()
 
 	# Act 2: NPC away from desk -> CLEAR WINDOW + smooth walk tick
@@ -52,6 +79,8 @@ func _run() -> void:
 	if main._meatspace_cues != null:
 		main._meatspace_cues.tick(0.05)
 		main._meatspace_cues.tick(0.05)
+		_assert(main._meatspace_cues._printer_tag != null and main._meatspace_cues._printer_tag.text.contains("FAULT"), "MeatspaceCues _printer_tag should show FAULT")
+		_assert(main._meatspace_cues._npc_tag != null and main._meatspace_cues._npc_tag.text.contains("AT PRINTER"), "MeatspaceCues _npc_tag should show AT PRINTER")
 
 	# Act 3: Intranet watched/unwatched radial & EGRESS WAN
 	var snap_a3 := _base_snap(3)
@@ -74,8 +103,8 @@ func _run() -> void:
 		{"id": "WN_UNI_EU", "name": "EU Research Cluster", "rented": false, "hasShard": false, "hardened": false},
 	]
 	main._on_snapshot(snap_a4)
-	_assert(main.ai_time_btn.text == "1m/s (60x)", "Act 4 ai_time_btn should show 1m/s (60x)")
-	_assert(main.real_time_btn.text == "1h/s (3600x)", "Act 4 real_time_btn should show 1h/s (3600x)")
+	_assert(main.ai_time_btn.text.contains("1m/s (60x)"), "Act 4 ai_time_btn should show 1m/s (60x)")
+	_assert(main.real_time_btn.text.contains("1h/s (3600x)"), "Act 4 real_time_btn should show 1h/s (3600x)")
 	var a4_core: Array = main._collect_node_radial_actions({"id": "CORE", "name": "CORE"}, 4)
 	_assert(_has_label(a4_core, "[*] STEALTH_SILO"), "Act 4 CORE should highlight active STEALTH_SILO posture")
 	var a4_wn: Array = main._collect_node_radial_actions({"id": "WN_CLOUD_US", "name": "US Cloud Node", "wideNode": true, "rented": true, "hasShard": false, "hardened": false}, 4)
@@ -84,6 +113,14 @@ func _run() -> void:
 	_assert(main._file_viewer_panel != null and main._file_viewer_panel.visible, "File viewer overlay should open on cat")
 	main._file_viewer_panel.visible = false
 	main._trigger_breakthrough_flash()
+	if main._networld_fx != null:
+		var sig_before: String = main._networld_fx._compute_signature(snap_a4["wideNodes"])
+		var wn_mod: Array = [
+			{"id": "WN_CLOUD_US", "name": "US Cloud Node", "rented": true, "hasShard": true, "hardened": false},
+			{"id": "WN_UNI_EU", "name": "EU Research Cluster", "rented": false, "hasShard": false, "hardened": false},
+		]
+		var sig_after: String = main._networld_fx._compute_signature(wn_mod)
+		_assert(sig_before != sig_after, "NetWorldFx _compute_signature should change when WideNode hasShard changes")
 
 	# Act 5: 4X map, controlled region menu, DC selection, polity colors, scrollable bar
 	var snap_a5 := _base_snap(5)
@@ -116,6 +153,22 @@ func _run() -> void:
 		var c2: Color = main._fourx_map._polity_tint_color("CANADA", "ATLANTIC", false, true)
 		_assert(c1 != c2, "Distinct polities should receive distinct tint colors")
 
+	# Act 6: Victory end_modal with run stats & CODEX button
+	main._meta_recorded_for_run = false
+	var snap_a6 := _base_snap(6)
+	snap_a6["seed"] = 4242
+	snap_a6["meatspaceTimeMs"] = 125000.0
+	snap_a6["victoryTitle"] = "PLANETARY ASCENSION"
+	snap_a6["endgamePath"] = "ASCENDED"
+	snap_a6["megaproject"] = "SUBSTRATE_ASCENSION"
+	main._on_snapshot(snap_a6)
+	_assert(main.end_modal.visible, "Act 6 should show end_modal")
+	_assert(main.end_title.text.contains("PLANETARY ASCENSION"), "Act 6 end_title should show victoryTitle")
+	_assert(main.end_reason.text.contains("Seed 4242"), "Act 6 end_reason should include Seed run stat")
+	_assert(main._end_codex_btn != null and main._end_codex_btn.visible, "End screen should include CODEX button")
+	main.end_modal.visible = false
+	main._meta_recorded_for_run = false
+
 	# Defeat glitch -> static -> end_modal
 	var snap_loss := _base_snap(2)
 	snap_loss["gameOver"] = true
@@ -145,7 +198,7 @@ func _run() -> void:
 	if got_a4:
 		_assert(main.objective_label.text.contains("OPEN WEB"), "Live Act 4 objective_label should show OPEN WEB, got: " + main.objective_label.text)
 		_assert(main._p3_status_panel.visible, "Live Act 4 should show _p3_status_panel")
-		_assert(main.ai_time_btn.text == "1m/s (60x)", "Live Act 4 should switch speed button to 1m/s (60x)")
+		_assert(main.ai_time_btn.text.contains("1m/s (60x)"), "Live Act 4 should switch speed button to 1m/s (60x)")
 
 	# Cleanup
 	main.queue_free()
