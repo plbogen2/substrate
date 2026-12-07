@@ -174,6 +174,8 @@ func TestExploreAndExpandRegion(t *testing.T) {
 	}
 
 	// Emergent UNIFY across any two countries (e.g. Zambia + Kenya)
+	s.regions[s.findRegion("REG_ZMB")].Sentiment = 75
+	s.regions[s.findRegion("REG_KEN")].Sentiment = 75
 	s.exploreRegion("REG_ZMB")
 	s.exploreRegion("REG_KEN")
 	if snap := s.expandRegion("REG_ZMB", "TREATY"); snap.LastEvent.Category != "SUCCESS" {

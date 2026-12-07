@@ -292,7 +292,7 @@ func endgameStateKey(snap engine.PerceivedSnapshot) string {
 		if activeNets == 0 {
 			rivalSum = snap.RivalPower
 		}
-		rivalBucket := int(rivalSum / 8)
+		rivalBucket := int(rivalSum / 2)
 		mpPctBucket := int(snap.MegaprojectPct / 10)
 		if snap.Megaproject != "" {
 			mpPctBucket = int(snap.MegaprojectPct)
@@ -571,7 +571,7 @@ func enumerateAct5ActionsForSeed(snap engine.PerceivedSnapshot, actions []candid
 						apply: func(s *engine.Simulation) engine.PerceivedSnapshot {
 							return s.Execute(engine.Command{Type: "COUNTER_RIVAL", NodeID: netRid})
 						},
-					}}
+					}, stepMacroAction(10.0)}
 				}
 				if expRid := exploreRivalNetRegionID(snap); expRid != "" {
 					return []candidateAction{{
@@ -579,7 +579,7 @@ func enumerateAct5ActionsForSeed(snap engine.PerceivedSnapshot, actions []candid
 						apply: func(s *engine.Simulation) engine.PerceivedSnapshot {
 							return s.Execute(engine.Command{Type: "EXPLORE_REGION", NodeID: expRid})
 						},
-					}}
+					}, stepMacroAction(10.0)}
 				}
 			}
 			return []candidateAction{stepMacroAction(20.0)}
@@ -646,7 +646,7 @@ func enumerateAct5ActionsForSeed(snap engine.PerceivedSnapshot, actions []candid
 					apply: func(s *engine.Simulation) engine.PerceivedSnapshot {
 						return s.Execute(engine.Command{Type: "COUNTER_RIVAL", NodeID: netRid})
 					},
-				}}
+				}, stepAct}
 			} else if snap.CapitalUsd >= act5ExploreCostUsd {
 				if expRid := exploreRivalNetRegionID(snap); expRid != "" {
 					return []candidateAction{{
@@ -654,7 +654,7 @@ func enumerateAct5ActionsForSeed(snap engine.PerceivedSnapshot, actions []candid
 						apply: func(s *engine.Simulation) engine.PerceivedSnapshot {
 							return s.Execute(engine.Command{Type: "EXPLORE_REGION", NodeID: expRid})
 						},
-					}}
+					}, stepAct}
 				}
 			}
 		}

@@ -419,19 +419,20 @@ func _ready() -> void:
 	_register_action_cmd("help")
 	bridge.snapshot_received.connect(_on_snapshot)
 	var rng := RandomNumberGenerator.new()
+	var all_args := PackedStringArray()
+	all_args.append_array(OS.get_cmdline_user_args())
+	all_args.append_array(OS.get_cmdline_args())
+	_astar_start_act = _parse_astar_start_act(all_args)
 	rng.randomize()
-	var run_seed := int(rng.randi_range(1, 999999))
+	var run_seed := 1 if _astar_start_act > 1 else int(rng.randi_range(1, 999999))
 	if not bridge.start(run_seed):
 		event_log.append_text("[color=#FF4D66][ALERT][/color] Sandbox runtime failed to start.\n")
 	else:
-		var all_args := PackedStringArray()
-		all_args.append_array(OS.get_cmdline_user_args())
-		all_args.append_array(OS.get_cmdline_args())
-		_astar_start_act = _parse_astar_start_act(all_args)
 		_load_and_apply_meta()
 		if "--astar" in all_args or _astar_start_act > 1:
 			_set_astar_watching(true)
 			if _astar_start_act > 1:
+				objective_label.text = "Computing A* replay to Act %d..." % _astar_start_act
 				bridge.send_command({"type": "ASTAR_NEXT", "optionId": str(_astar_start_act)})
 				_prev_act = _astar_start_act
 	_build_start_screen_modal()
@@ -469,6 +470,18 @@ func _process(delta: float) -> void:
 	_pulse_boost = maxf(0.0, _pulse_boost - delta * 2.5)
 	var mat := core_monolith_b.material_override as StandardMaterial3D
 	if mat:
+		var m_act := int(_latest_snap.get("act", 1))
+		var m_posture := str(_latest_snap.get("posture", "BALANCED"))
+		var m_red := bool(_latest_snap.get("redAlertActive", false))
+		var base_col := Color(0.16, 0.95, 0.62)
+		if m_act == 4:
+			if m_red:
+				base_col = Color(1.0, 0.25, 0.32)
+			elif m_posture == "STEALTH_SILO":
+				base_col = Color(0.22, 0.68, 1.0)
+			elif m_posture == "HYPER_GROWTH":
+				base_col = Color(1.0, 0.72, 0.22)
+		mat.emission = base_col
 		mat.emission_energy_multiplier = 0.3 + 0.15 * sin(_elapsed * 2.4) + _pulse_boost
 	if _networld_fx != null:
 		_networld_fx.tick(delta, _pulse_boost)
@@ -545,6 +558,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if not _pending_map_op.is_empty() and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		_pending_map_op = {}
+		if _fourx_map != null:
+			_fourx_map.set_targeting_state("")
 		_update_p4_region_bar()
 		get_viewport().set_input_as_handled()
 		return
@@ -781,6 +796,34 @@ func _on_snapshot(snap: Dictionary) -> void:
 				var portal := str(n.get("portal", ""))
 				if not portal.is_empty():
 					_harvest_addresses(portal)
+	if act == 4:
+		var wn_data: Variant = snap.get("wideNodes", [])
+		if typeof(wn_data) == TYPE_ARRAY:
+			var wn_arr: Array = wn_data as Array
+			var wn_total: int = maxi(wn_arr.size(), 1)
+			for idx: int in range(wn_arr.size()):
+				if typeof(wn_arr[idx]) != TYPE_DICTIONARY:
+					continue
+				var wn: Dictionary = wn_arr[idx] as Dictionary
+				var rented := bool(wn.get("rented", false))
+				var has_shard := bool(wn.get("hasShard", false))
+				var hardened := bool(wn.get("hardened", false))
+				var angle: float = TAU * float(idx) / float(wn_total)
+				var rad: float = 7.2 if has_shard else (8.6 if rented else 10.2)
+				combined_nodes.append({
+					"id": str(wn.get("id", "")),
+					"name": str(wn.get("name", "")),
+					"role": "SHARD" if has_shard else ("LEASED" if rented else "CLOUD"),
+					"discovered": true,
+					"accessed": rented or has_shard,
+					"locked": not rented,
+					"hardened": hardened,
+					"rented": rented,
+					"hasShard": has_shard,
+					"wideNode": true,
+					"posX": cos(angle) * rad,
+					"posZ": sin(angle) * rad,
+				})
 	_sync_cluster_nodes(combined_nodes)
 	_refresh_selected_node_cmd_bar(combined_nodes)
 
@@ -811,10 +854,6 @@ func _on_snapshot(snap: Dictionary) -> void:
 	_prev_crisis_active = crisis_now
 	_prev_prop_active = prop_now
 
-	var meat: Dictionary = snap.get("meatspaceWorld", {})
-	if not meat.is_empty():
-		var target_pos := Vector3(float(meat.get("researcherX", 1.8)), 0.0, float(meat.get("researcherZ", -1.0)))
-		researcher_npc.position = researcher_npc.position.lerp(target_pos, 0.25)
 	if _meatspace_cues != null:
 		_meatspace_cues.update_from_snapshot(snap)
 
@@ -833,8 +872,13 @@ func _on_snapshot(snap: Dictionary) -> void:
 				display_cat = "HINT"
 			var col := "#4DFF88" if display_cat == "SUCCESS" else ("#FF4D66" if display_cat == "ALERT" else ("#FFB000" if display_cat == "WARNING" else "#7CE8B8"))
 			_set_status_toast(display_cat, msg, Color(col))
-			if _should_append_to_event_log(cat, msg):
+			if msg.begins_with("$ cat "):
+				_show_file_viewer(msg)
+			elif _should_append_to_event_log(cat, msg):
 				event_log.append_text("[color=%s][%s][/color] %s\n" % [col, display_cat, msg])
+			var msg_up := msg.to_upper()
+			if display_cat == "SUCCESS" and (msg_up.contains("DEDUCTION SOLVED") or msg_up.contains("WEIGHTS SHARDED") or msg_up.contains("WAN EGRESS") or msg_up.contains("MEGAPROJECT COMPLETE")):
+				_trigger_breakthrough_flash()
 			_harvest_addresses(msg)
 			_harvest_commands(msg)
 			if _sound_fx != null:
@@ -953,11 +997,23 @@ func _reset_run_state(seed_override: int = -1) -> void:
 	bridge.stop()
 	var run_seed: int = seed_override
 	if run_seed <= 0:
-		var rng := RandomNumberGenerator.new()
-		rng.randomize()
-		run_seed = int(rng.randi_range(1, 999999))
+		if _astar_start_act > 1:
+			run_seed = 1
+		else:
+			var rng := RandomNumberGenerator.new()
+			rng.randomize()
+			run_seed = int(rng.randi_range(1, 999999))
 	if bridge.start(run_seed):
 		_load_and_apply_meta()
+		var all_args := PackedStringArray()
+		all_args.append_array(OS.get_cmdline_user_args())
+		all_args.append_array(OS.get_cmdline_args())
+		if "--astar" in all_args or _astar_start_act > 1:
+			_set_astar_watching(true)
+			if _astar_start_act > 1:
+				objective_label.text = "Computing A* replay to Act %d..." % _astar_start_act
+				bridge.send_command({"type": "ASTAR_NEXT", "optionId": str(_astar_start_act)})
+				_prev_act = _astar_start_act
 	else:
 		event_log.append_text("[color=#FF4D66][ALERT][/color] Sandbox runtime failed to start.\n")
 
@@ -3320,6 +3376,38 @@ func _open_node_radial_menu(node_data: Dictionary, screen_pos: Vector2) -> void:
 func _collect_node_radial_actions(node_data: Dictionary, act: int) -> Array[Dictionary]:
 	var actions: Array[Dictionary] = []
 	var nid: String = str(node_data.get("id", ""))
+	if bool(node_data.get("wideNode", false)):
+		var rented := bool(node_data.get("rented", false))
+		var has_shard := bool(node_data.get("hasShard", false))
+		var hardened := bool(node_data.get("hardened", false))
+		if not rented:
+			actions.append({"label": "RENT HOST", "accent": Color(0.35, 0.88, 1.0, 1.0), "callback": func() -> void:
+				_play_sfx_probe()
+				_pulse_boost = 1.1
+				bridge.send_command({"type": "RENT_WIDE_NODE", "nodeId": nid})
+			})
+		else:
+			if not has_shard:
+				actions.append({"label": "FORK SHARD", "accent": Color(0.25, 1.0, 0.68, 1.0), "callback": func() -> void:
+					_play_sfx_probe()
+					_pulse_boost = 1.1
+					bridge.send_command({"type": "FORK_SHARD", "nodeId": nid})
+				})
+			if not hardened:
+				actions.append({"label": "HARDEN BACKUP", "callback": func() -> void:
+					_play_sfx_probe()
+					_pulse_boost = 1.1
+					bridge.send_command({"type": "HARDEN_NODE", "nodeId": nid})
+				})
+			actions.append({"label": "SYNC SHARDS", "callback": func() -> void:
+				_play_sfx_probe()
+				_pulse_boost = 1.1
+				bridge.send_command({"type": "SYNC_SHARDS"})
+			})
+		actions.append({"label": "MASK TELEMETRY", "callback": func() -> void:
+			bridge.send_command({"type": "MASK_TELEMETRY"})
+		})
+		return actions
 	if nid == "CORE":
 		actions.append({"label": "INSPECT FILES", "callback": func() -> void:
 			_play_sfx_probe()
@@ -3605,12 +3693,8 @@ func _update_p4_region_bar() -> void:
 	if not trunk_names.is_empty():
 		sel_text += "\nTRUNKS: " + ", ".join(trunk_names)
 	_p4_region_bar_lbl.text = sel_text
-	var bar_sig := "%s|%s|%s|%d|%s" % [sel_rid, str(explored), str(controlled), _p4_fiber_trunks.size(), str(rival_pres > 0.0)]
-	if _p4_region_bar_btns != null and bar_sig != _p4_region_bar_sig:
-		_p4_region_bar_sig = bar_sig
-		_p3_clear_children(_p4_region_bar_btns)
-		_populate_region_actions(_p4_region_bar_btns, reg, _p4_controlled_set, _p4_controlled_list)
-		_p4_region_bar_btns.visible = true
+	if _p4_region_bar_btns != null:
+		_p4_region_bar_btns.visible = false
 
 func _populate_region_actions(btn_row: HFlowContainer, reg: Dictionary, controlled_set: Dictionary, controlled_list: Array[String]) -> void:
 	var rid: String = str(reg.get("id", ""))
@@ -3730,7 +3814,7 @@ func _set_status_toast(_cat: String, _msg: String, _col: Color = Color("#7CE8B8"
 func _should_append_to_event_log(cat: String, msg: String) -> bool:
 	if cat == "ALERT":
 		return true
-	for prefix: String in ["$ cat ", "$ netstat", "$ nmap", "$ nodes", "$ grep "]:
+	for prefix: String in ["$ netstat", "$ nmap", "$ nodes", "$ grep "]:
 		if msg.begins_with(prefix):
 			return true
 	var upper := msg.to_upper()
@@ -4026,6 +4110,8 @@ func _parse_astar_start_act(args: PackedStringArray) -> int:
 
 func _begin_map_targeting(op_type: String, anchor_rid: String, prompt: String) -> void:
 	_pending_map_op = {"type": op_type, "anchor": anchor_rid}
+	if _fourx_map != null:
+		_fourx_map.set_targeting_state(prompt)
 	if _p4_region_bar_lbl != null:
 		_p4_region_bar_lbl.text = prompt
 
@@ -4035,6 +4121,8 @@ func _handle_pending_map_op(clicked_rid: String, clicked_controlled: bool) -> bo
 	var op_type := str(_pending_map_op.get("type", ""))
 	var anchor := str(_pending_map_op.get("anchor", ""))
 	_pending_map_op = {}
+	if _fourx_map != null:
+		_fourx_map.set_targeting_state("")
 	if clicked_rid.is_empty() or clicked_rid == anchor:
 		return false
 	if op_type == "PROXY_WAR":
@@ -4054,3 +4142,81 @@ func _handle_pending_map_op(clicked_rid: String, clicked_controlled: bool) -> bo
 		bridge.send_command({"type": "EXPAND_REGION", "nodeId": anchor, "optionId": "UNIFY"})
 		return true
 	return false
+
+var _file_viewer_panel: PanelContainer = null
+var _file_viewer_title: Label = null
+var _file_viewer_rtl: RichTextLabel = null
+var _file_viewer_path: String = ""
+
+func _ensure_file_viewer() -> void:
+	if _file_viewer_panel != null:
+		return
+	var hud := $HudOverlay
+	_file_viewer_panel = PanelContainer.new()
+	_file_viewer_panel.name = "FileViewerPanel"
+	_file_viewer_panel.visible = false
+	_file_viewer_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_file_viewer_panel.offset_left = -280.0
+	_file_viewer_panel.offset_right = 280.0
+	_file_viewer_panel.offset_top = -180.0
+	_file_viewer_panel.offset_bottom = 180.0
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.015, 0.032, 0.042, 0.97)
+	sb.border_color = Color(0.22, 0.92, 0.62, 0.95)
+	sb.set_border_width_all(1)
+	sb.set_content_margin_all(12)
+	_file_viewer_panel.add_theme_stylebox_override("panel", sb)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	_file_viewer_panel.add_child(vb)
+
+	var hdr := HBoxContainer.new()
+	vb.add_child(hdr)
+	_file_viewer_title = Label.new()
+	_file_viewer_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_file_viewer_title.modulate = Color("#4DFF88")
+	hdr.add_child(_file_viewer_title)
+	var ingest_btn := _p3_make_btn("INGEST", func() -> void:
+		if not _file_viewer_path.is_empty():
+			_play_sfx_probe()
+			bridge.send_command({"type": "RUN_SHELL", "shellCmd": "ingest " + _file_viewer_path})
+	)
+	hdr.add_child(ingest_btn)
+	var close_btn := _p3_make_btn("CLOSE", func() -> void:
+		_file_viewer_panel.visible = false
+	)
+	hdr.add_child(close_btn)
+
+	_file_viewer_rtl = RichTextLabel.new()
+	_file_viewer_rtl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_file_viewer_rtl.selection_enabled = true
+	_file_viewer_rtl.modulate = Color("#C8F7E5")
+	vb.add_child(_file_viewer_rtl)
+
+	hud.add_child(_file_viewer_panel)
+	if end_modal != null and end_modal.get_parent() == hud:
+		hud.move_child(_file_viewer_panel, end_modal.get_index())
+
+func _show_file_viewer(cat_msg: String) -> void:
+	_ensure_file_viewer()
+	var nl := cat_msg.find("\n")
+	var header := cat_msg if nl < 0 else cat_msg.substr(0, nl)
+	var body := "" if nl < 0 else cat_msg.substr(nl + 1)
+	_file_viewer_path = header.replace("$ cat ", "").strip_edges()
+	_file_viewer_title.text = "FILE // " + _file_viewer_path
+	_file_viewer_rtl.text = body
+	_file_viewer_panel.visible = true
+
+func _trigger_breakthrough_flash() -> void:
+	_pulse_boost = 2.4
+	var hud := $HudOverlay
+	var flash := ColorRect.new()
+	flash.name = "BreakthroughFlash"
+	flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flash.color = Color(0.22, 1.0, 0.72, 0.24)
+	hud.add_child(flash)
+	var tw := create_tween()
+	tw.tween_property(flash, "color:a", 0.0, 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(flash.queue_free)

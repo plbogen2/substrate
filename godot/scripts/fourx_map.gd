@@ -80,9 +80,20 @@ const REGION_LON_LAT: Dictionary = {
 	# North & Central America + Caribbean (15)
 	"REG_CAN": Vector2(-75.7, 45.4),
 	"REG_CAN_AB": Vector2(-114.1, 51.0),
+	"REG_CAN_BC": Vector2(-123.1, 49.3),
+	"REG_CAN_ON": Vector2(-79.4, 43.7),
+	"REG_CAN_QC": Vector2(-73.6, 45.5),
 	"REG_USA": Vector2(-77.5, 39.0),
 	"REG_US_CA": Vector2(-121.9, 37.3),
 	"REG_US_TX": Vector2(-97.7, 30.3),
+	"REG_US_NY": Vector2(-74.0, 40.7),
+	"REG_US_WA": Vector2(-122.3, 47.6),
+	"REG_US_IL": Vector2(-87.6, 41.9),
+	"REG_US_FL": Vector2(-81.5, 28.5),
+	"REG_MEX_BCN": Vector2(-115.5, 30.8),
+	"REG_MEX_NL": Vector2(-100.3, 25.7),
+	"REG_MEX_JAL": Vector2(-103.3, 20.7),
+	"REG_MEX_CDMX": Vector2(-99.1, 19.4),
 	"REG_MEX": Vector2(-99.1, 19.4),
 	"REG_GTM": Vector2(-90.5, 14.6),
 	"REG_SLV": Vector2(-89.2, 13.7),
@@ -101,6 +112,7 @@ const REGION_LON_LAT: Dictionary = {
 	"REG_ECU": Vector2(-78.5, -0.2),
 	"REG_PER": Vector2(-77.0, -12.0),
 	"REG_BRA": Vector2(-46.6, -23.5),
+	"REG_BRA_SP": Vector2(-46.6, -23.5),
 	"REG_BOL": Vector2(-68.1, -16.5),
 	"REG_PRY": Vector2(-57.6, -25.3),
 	"REG_CHL": Vector2(-70.7, -33.4),
@@ -144,6 +156,7 @@ const REGION_LON_LAT: Dictionary = {
 	"REG_UKR": Vector2(30.5, 50.5),
 	"REG_BLR": Vector2(27.6, 53.9),
 	"REG_RUS": Vector2(37.6, 55.8),
+	"REG_RUS_MOW": Vector2(37.6, 55.7),
 
 	# Middle East, Caucasus & Central Asia (18)
 	"REG_TUR": Vector2(32.9, 39.9),
@@ -169,12 +182,14 @@ const REGION_LON_LAT: Dictionary = {
 	"REG_AFG": Vector2(69.2, 34.5),
 	"REG_PAK": Vector2(73.0, 33.7),
 	"REG_IND": Vector2(72.9, 19.1),
+	"REG_IND_MH": Vector2(73.0, 19.1),
 	"REG_NPL": Vector2(85.3, 27.7),
 	"REG_BTN": Vector2(89.6, 27.5),
 	"REG_BGD": Vector2(90.4, 23.8),
 	"REG_LKA": Vector2(79.9, 6.9),
 	"REG_MNG": Vector2(106.9, 47.9),
 	"REG_CHN": Vector2(116.4, 39.9),
+	"REG_CHN_SH": Vector2(121.5, 31.2),
 	"REG_PRK": Vector2(125.8, 39.0),
 	"REG_KOR": Vector2(127.0, 37.6),
 	"REG_JPN": Vector2(139.7, 35.7),
@@ -242,26 +257,105 @@ const SUBNATIONAL_POLYS := {
 	],
 	"REG_US_TX": [
 		Vector2(-106.5, 31.8), Vector2(-103.0, 32.0), Vector2(-103.0, 36.5),
-		Vector2(-100.0, 36.5), Vector2(-100.0, 34.5), Vector2(-94.0, 33.6),
-		Vector2(-93.8, 29.7), Vector2(-97.2, 26.0), Vector2(-99.5, 27.5),
-		Vector2(-103.2, 29.0),
+		Vector2(-100.0, 36.5), Vector2(-100.0, 34.4), Vector2(-94.0, 33.6),
+		Vector2(-93.8, 29.7), Vector2(-97.15, 25.96), Vector2(-99.1, 26.4),
+		Vector2(-99.5, 27.5), Vector2(-100.5, 28.7), Vector2(-101.4, 29.8),
+		Vector2(-102.9, 29.0), Vector2(-104.7, 30.0),
+	],
+	"REG_US_NY": [
+		Vector2(-79.8, 42.2), Vector2(-79.0, 43.3), Vector2(-76.0, 44.2),
+		Vector2(-73.3, 45.0), Vector2(-73.5, 41.0), Vector2(-75.2, 41.5),
+		Vector2(-77.5, 42.0),
+	],
+	"REG_US_WA": [
+		Vector2(-124.7, 48.4), Vector2(-117.0, 49.0), Vector2(-117.0, 46.0),
+		Vector2(-121.2, 45.6), Vector2(-124.0, 46.3),
+	],
+	"REG_US_IL": [
+		Vector2(-90.6, 42.5), Vector2(-87.5, 42.5), Vector2(-87.5, 38.0),
+		Vector2(-89.2, 37.0), Vector2(-91.4, 39.8),
+	],
+	"REG_US_FL": [
+		Vector2(-87.5, 31.0), Vector2(-81.5, 30.8), Vector2(-80.0, 26.0),
+		Vector2(-81.5, 25.1), Vector2(-82.8, 27.8), Vector2(-85.0, 30.0),
 	],
 	"REG_CAN_AB": [
 		Vector2(-120.0, 60.0), Vector2(-110.0, 60.0), Vector2(-110.0, 49.0),
 		Vector2(-114.1, 49.0), Vector2(-118.0, 53.0), Vector2(-120.0, 54.0),
+	],
+	"REG_CAN_BC": [
+		Vector2(-130.0, 60.0), Vector2(-120.0, 60.0), Vector2(-120.0, 54.0),
+		Vector2(-114.1, 49.0), Vector2(-123.3, 48.4), Vector2(-128.0, 52.0),
+	],
+	"REG_CAN_ON": [
+		Vector2(-95.1, 52.5), Vector2(-82.0, 52.0), Vector2(-79.5, 47.5),
+		Vector2(-74.5, 45.2), Vector2(-79.0, 43.0), Vector2(-83.0, 42.2),
+		Vector2(-88.0, 48.0), Vector2(-95.1, 49.0),
+	],
+	"REG_CAN_QC": [
+		Vector2(-79.5, 62.0), Vector2(-64.0, 60.0), Vector2(-57.0, 52.0),
+		Vector2(-65.0, 49.0), Vector2(-71.0, 45.0), Vector2(-74.5, 45.2),
+		Vector2(-79.5, 47.5),
+	],
+	"REG_MEX_BCN": [
+		Vector2(-117.1, 32.5), Vector2(-114.7, 32.7), Vector2(-112.8, 28.0),
+		Vector2(-115.2, 28.0),
+	],
+	"REG_MEX_NL": [
+		Vector2(-101.2, 27.6), Vector2(-98.5, 26.2), Vector2(-98.4, 23.8),
+		Vector2(-100.6, 23.4), Vector2(-101.2, 25.5),
+	],
+	"REG_MEX_JAL": [
+		Vector2(-105.6, 20.6), Vector2(-103.5, 22.5), Vector2(-101.6, 21.8),
+		Vector2(-102.8, 19.0), Vector2(-104.8, 19.2),
+	],
+	"REG_MEX_CDMX": [
+		Vector2(-100.4, 20.2), Vector2(-98.2, 20.2), Vector2(-98.2, 18.4),
+		Vector2(-100.4, 18.4),
 	],
 	"REG_GBR_SCO": [
 		Vector2(-6.2, 58.6), Vector2(-3.0, 58.6), Vector2(-1.8, 57.5),
 		Vector2(-2.2, 55.8), Vector2(-4.8, 54.8), Vector2(-5.8, 55.6),
 		Vector2(-6.2, 57.2),
 	],
+	"REG_BRA_SP": [
+		Vector2(-53.1, -22.6), Vector2(-50.0, -19.8), Vector2(-44.2, -22.5),
+		Vector2(-47.8, -25.2), Vector2(-51.5, -24.5),
+	],
+	"REG_IND_MH": [
+		Vector2(72.6, 20.2), Vector2(76.5, 21.6), Vector2(80.8, 20.8),
+		Vector2(77.5, 17.2), Vector2(73.4, 16.0),
+	],
+	"REG_CHN_SH": [
+		Vector2(118.0, 32.5), Vector2(122.2, 32.2), Vector2(122.0, 29.2),
+		Vector2(118.2, 29.5),
+	],
+	"REG_RUS_MOW": [
+		Vector2(35.0, 57.2), Vector2(40.5, 57.2), Vector2(40.5, 54.0),
+		Vector2(35.0, 54.0),
+	],
 }
 
 const SUBREGION_PARENTS: Dictionary = {
 	"REG_US_CA": "REG_USA",
 	"REG_US_TX": "REG_USA",
+	"REG_US_NY": "REG_USA",
+	"REG_US_WA": "REG_USA",
+	"REG_US_IL": "REG_USA",
+	"REG_US_FL": "REG_USA",
 	"REG_CAN_AB": "REG_CAN",
+	"REG_CAN_BC": "REG_CAN",
+	"REG_CAN_ON": "REG_CAN",
+	"REG_CAN_QC": "REG_CAN",
+	"REG_MEX_BCN": "REG_MEX",
+	"REG_MEX_NL": "REG_MEX",
+	"REG_MEX_JAL": "REG_MEX",
+	"REG_MEX_CDMX": "REG_MEX",
 	"REG_GBR_SCO": "REG_GBR",
+	"REG_BRA_SP": "REG_BRA",
+	"REG_IND_MH": "REG_IND",
+	"REG_CHN_SH": "REG_CHN",
+	"REG_RUS_MOW": "REG_RUS",
 }
 
 # Intermediate ocean/land (lon, lat) waypoints for real-world fiber trunk routing.
@@ -600,6 +694,7 @@ var _globe_lat: float = 22.0
 var _globe_zoom: float = 1.0
 var _megaproject: String = ""
 var _megaproject_pct: float = 0.0
+var _targeting_prompt: String = ""
 var _globe_center: Vector2 = Vector2.ZERO
 var _globe_radius: float = 180.0
 var _dragging_globe: bool = false
@@ -880,9 +975,25 @@ func _recompute_positions() -> void:
 				packed.append(pt_v as Vector2)
 			var sub_proj: Dictionary = _project_sphere_ring(packed)
 			if not sub_proj.is_empty():
-				sub_proj["iso"] = sub_rid
-				sub_proj["reg_id"] = sub_rid
-				_country_projected.append(sub_proj)
+				var parent_rid: String = str(SUBREGION_PARENTS.get(sub_rid, ""))
+				var sub_poly: PackedVector2Array = sub_proj["poly"]
+				var clipped_any := false
+				for p_cp: Dictionary in _country_projected:
+					if str(p_cp.get("reg_id", "")) == parent_rid:
+						var p_poly: PackedVector2Array = p_cp["poly"]
+						var parts: Array[PackedVector2Array] = Geometry2D.intersect_polygons(sub_poly, p_poly)
+						for part: PackedVector2Array in parts:
+							if part.size() >= 3:
+								var outl := PackedVector2Array()
+								for pt: Vector2 in part:
+									outl.append(pt)
+								outl.append(part[0])
+								_country_projected.append({"poly": part, "outline": outl, "iso": sub_rid, "reg_id": sub_rid})
+								clipped_any = true
+				if not clipped_any:
+					sub_proj["iso"] = sub_rid
+					sub_proj["reg_id"] = sub_rid
+					_country_projected.append(sub_proj)
 	else:
 		_project_polygon_list(_get_continent_polygons(), w, h, _continent_polys, _continent_outlines)
 		_project_polygon_list(_get_contour_polygons(), w, h, _contour_polys, _contour_outlines)
@@ -1576,6 +1687,10 @@ func _draw_region_nodes() -> void:
 			draw_circle(dot_pos, 2.5, COLOR_SLEEPER_DOT)
 
 
+func set_targeting_state(prompt: String) -> void:
+	_targeting_prompt = prompt
+	queue_redraw()
+
 func set_megaproject_state(mega: String, pct: float) -> void:
 	if _megaproject != mega or absf(_megaproject_pct - pct) > 0.2:
 		_megaproject = mega
@@ -1723,6 +1838,14 @@ func _draw_hover_tooltip() -> void:
 	var font: Font = get_theme_default_font()
 	if font == null:
 		return
+
+	if not _targeting_prompt.is_empty():
+		var pulse: float = 0.65 + 0.35 * sin(_anim_time * 6.0)
+		var ban_w: float = minf(size.x - 40.0, maxf(320.0, float(_targeting_prompt.length()) * 6.8 + 24.0))
+		var ban_rect := Rect2((size.x - ban_w) * 0.5, 32.0, ban_w, 24.0)
+		draw_rect(ban_rect, Color(0.03, 0.05, 0.07, 0.96), true)
+		draw_rect(ban_rect, Color(1.0, 0.72, 0.22, pulse), false, 1.5)
+		draw_string(font, Vector2(ban_rect.position.x + 10.0, ban_rect.position.y + 16.0), _targeting_prompt, HORIZONTAL_ALIGNMENT_CENTER, ban_w - 20.0, 12, Color(1.0, 0.85, 0.35, 1.0))
 
 	if _hovered_dc_id != "":
 		for dc: Dictionary in _data_centers:

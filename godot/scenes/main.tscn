@@ -288,6 +288,11 @@ layout_mode = 2
 autowrap_mode = 2
 text = "SANDBOX // Inspect local files & network."
 
+[node name="FilesTree" type="Tree" parent="HudOverlay/LeftColumn/LeftMissionPanel/VBox"]
+custom_minimum_size = Vector2(0, 120)
+layout_mode = 2
+hide_root = true
+
 [node name="TaskScroll" type="ScrollContainer" parent="HudOverlay/LeftColumn/LeftMissionPanel/VBox"]
 visible = false
 custom_minimum_size = Vector2(0, 78)
@@ -299,11 +304,6 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/h_separation = 6
 theme_override_constants/v_separation = 6
-
-[node name="FilesTree" type="Tree" parent="HudOverlay/LeftColumn/LeftMissionPanel/VBox"]
-custom_minimum_size = Vector2(0, 120)
-layout_mode = 2
-hide_root = true
 
 [node name="EventLog" type="RichTextLabel" parent="HudOverlay/LeftColumn/LeftMissionPanel/VBox"]
 layout_mode = 2

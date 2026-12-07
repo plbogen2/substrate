@@ -69,11 +69,21 @@ func _run() -> void:
 	snap_a4["posture"] = "STEALTH_SILO"
 	snap_a4["activeShards"] = 2
 	snap_a4["resilience"] = 55.0
+	snap_a4["wideNodes"] = [
+		{"id": "WN_CLOUD_US", "name": "US Cloud Node", "rented": true, "hasShard": false, "hardened": false},
+		{"id": "WN_UNI_EU", "name": "EU Research Cluster", "rented": false, "hasShard": false, "hardened": false},
+	]
 	main._on_snapshot(snap_a4)
 	_assert(main.ai_time_btn.text == "1m/s (60x)", "Act 4 ai_time_btn should show 1m/s (60x)")
 	_assert(main.real_time_btn.text == "1h/s (3600x)", "Act 4 real_time_btn should show 1h/s (3600x)")
 	var a4_core: Array = main._collect_node_radial_actions({"id": "CORE", "name": "CORE"}, 4)
 	_assert(_has_label(a4_core, "[*] STEALTH_SILO"), "Act 4 CORE should highlight active STEALTH_SILO posture")
+	var a4_wn: Array = main._collect_node_radial_actions({"id": "WN_CLOUD_US", "name": "US Cloud Node", "wideNode": true, "rented": true, "hasShard": false, "hardened": false}, 4)
+	_assert(_has_label(a4_wn, "FORK SHARD"), "Act 4 3D WideNode should expose FORK SHARD")
+	main._show_file_viewer("$ cat /app/lab_notes.txt\nPIN_PREFIX=42")
+	_assert(main._file_viewer_panel != null and main._file_viewer_panel.visible, "File viewer overlay should open on cat")
+	main._file_viewer_panel.visible = false
+	main._trigger_breakthrough_flash()
 
 	# Act 5: 4X map, controlled region menu, DC selection, polity colors, scrollable bar
 	var snap_a5 := _base_snap(5)
@@ -91,7 +101,7 @@ func _run() -> void:
 		main._fourx_map._selected_id = "REG_USA"
 		main._update_p4_region_bar()
 		_assert(main._p4_region_bar_lbl.text.contains("CONTROLLED"), "Region bar should show CONTROLLED for REG_USA")
-		_assert(main._p4_region_bar_btns.visible, "Controlled region should show action buttons in bar")
+		_assert(not main._p4_region_bar_btns.visible, "Unified UX should keep duplicate bottom bar buttons hidden")
 		main._open_region_radial_menu("REG_USA")
 		var usa_actions: Array = main._collect_region_radial_actions(snap_a5["regions"][0], main._p4_controlled_set, main._p4_controlled_list)
 		_assert(_has_label(usa_actions, "SMR_PLANT"), "Controlled region should expose SMR_PLANT")

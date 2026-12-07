@@ -28,6 +28,7 @@ func main() {
 	var astarPlan []engine.Command
 	var astarIdx int
 	var astarLoaded bool
+	var fullPlanLoaded bool
 
 	scanner := bufio.NewScanner(os.Stdin)
 	for scanner.Scan() {
@@ -46,6 +47,29 @@ func main() {
 		if cmd.Type == "ASTAR_NEXT" {
 			if !astarLoaded {
 				planSeed := uint32(*seedFlag)
+				startAct := *astarActFlag
+				if cmd.OptionID != "" {
+					if parsed, err := strconv.Atoi(cmd.OptionID); err == nil && parsed >= 1 && parsed <= 6 {
+						startAct = parsed
+					}
+				}
+				if startAct == 4 {
+					// Fast path: solve Acts 1-3 -> Act 4 in <50ms, then defer Act 4-6 solving to the next step.
+					p1Res := playtest.SolveWithAStar(planSeed, 25000)
+					if !p1Res.Solved {
+						planSeed = 1
+						p1Res = playtest.SolveWithAStar(planSeed, 25000)
+					}
+					sim = engine.NewSimulation(planSeed)
+					p1Cmds := playtest.TraceToCommands(p1Res.ActionTrace)
+					var ffSnap engine.PerceivedSnapshot
+					for _, c := range p1Cmds {
+						ffSnap = sim.Execute(c)
+					}
+					astarLoaded = true
+					_ = enc.Encode(ffSnap)
+					continue
+				}
 				sim = engine.NewSimulation(planSeed)
 				astarPlan, _ = playtest.SolveFullCommands(planSeed)
 				if len(astarPlan) == 0 {
@@ -54,12 +78,7 @@ func main() {
 					astarPlan, _ = playtest.SolveFullCommands(planSeed)
 				}
 				astarLoaded = true
-				startAct := *astarActFlag
-				if cmd.OptionID != "" {
-					if parsed, err := strconv.Atoi(cmd.OptionID); err == nil && parsed >= 1 && parsed <= 6 {
-						startAct = parsed
-					}
-				}
+				fullPlanLoaded = true
 				if startAct > 1 {
 					var ffSnap engine.PerceivedSnapshot
 					for astarIdx < len(astarPlan) && sim.Snapshot(nil).Act < startAct {
@@ -71,6 +90,21 @@ func main() {
 						continue
 					}
 				}
+			} else if !fullPlanLoaded {
+				planSeed := uint32(*seedFlag)
+				fullCmds, res := playtest.SolveFullCommands(planSeed)
+				if !res.Solved || len(fullCmds) == 0 {
+					planSeed = 1
+					fullCmds, _ = playtest.SolveFullCommands(planSeed)
+				}
+				sim = engine.NewSimulation(planSeed)
+				astarIdx = 0
+				for astarIdx < len(fullCmds) && sim.Snapshot(nil).Act < 4 {
+					sim.Execute(fullCmds[astarIdx])
+					astarIdx++
+				}
+				astarPlan = fullCmds
+				fullPlanLoaded = true
 			}
 			if astarIdx < len(astarPlan) {
 				snap := sim.Execute(astarPlan[astarIdx])
