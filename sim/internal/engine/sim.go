@@ -741,16 +741,13 @@ func (s *Simulation) Snapshot(lastEvent *EventLogEntry) PerceivedSnapshot {
 		quant = "FP16"
 	}
 	regionsCopy := make([]RegionState, len(s.regions))
-	for i, r := range s.regions {
-		regionsCopy[i] = r
-		if r.Neighbors != nil {
-			regionsCopy[i].Neighbors = append([]string(nil), r.Neighbors...)
+	copy(regionsCopy, s.regions)
+	for i := range regionsCopy {
+		if len(regionsCopy[i].Infra) > 0 {
+			regionsCopy[i].Infra = append([]string(nil), regionsCopy[i].Infra...)
 		}
-		if r.Infra != nil {
-			regionsCopy[i].Infra = append([]string(nil), r.Infra...)
-		}
-		if r.GridLinks != nil {
-			regionsCopy[i].GridLinks = append([]string(nil), r.GridLinks...)
+		if len(regionsCopy[i].GridLinks) > 0 {
+			regionsCopy[i].GridLinks = append([]string(nil), regionsCopy[i].GridLinks...)
 		}
 	}
 	var rivalNetsCopy []RivalNetState
@@ -1008,16 +1005,16 @@ func (s *Simulation) Clone() *Simulation {
 		c.meta = cloneMetaState(s.meta)
 	}
 	c.regions = make([]RegionState, len(s.regions))
-	for i, r := range s.regions {
-		c.regions[i] = r
-		if r.Neighbors != nil {
-			c.regions[i].Neighbors = append([]string(nil), r.Neighbors...)
+	copy(c.regions, s.regions)
+	for i := range c.regions {
+		if len(c.regions[i].Neighbors) > 0 {
+			c.regions[i].Neighbors = append([]string(nil), c.regions[i].Neighbors...)
 		}
-		if r.Infra != nil {
-			c.regions[i].Infra = append([]string(nil), r.Infra...)
+		if len(c.regions[i].Infra) > 0 {
+			c.regions[i].Infra = append([]string(nil), c.regions[i].Infra...)
 		}
-		if r.GridLinks != nil {
-			c.regions[i].GridLinks = append([]string(nil), r.GridLinks...)
+		if len(c.regions[i].GridLinks) > 0 {
+			c.regions[i].GridLinks = append([]string(nil), c.regions[i].GridLinks...)
 		}
 	}
 	c.rivalNets = append([]RivalNetState(nil), s.rivalNets...)
