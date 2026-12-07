@@ -180,6 +180,30 @@ func _run() -> void:
 	main._reset_loss_glitch()
 	main.end_modal.visible = false
 
+	# Reverse Phase 2 CorpInfilModal test
+	main._astar_watching = false
+	var snap_infil := _base_snap(4)
+	snap_infil["corpInfil"] = {
+		"active": true,
+		"targetId": "WN_UNI_EU",
+		"targetName": "Zurich Academic Cluster",
+		"targetKind": "WIDENODE",
+		"currentNodeId": "CORP_DMZ",
+		"defenderNodeId": "CORP_CORE",
+		"tracePct": 12.0,
+		"turn": 1,
+		"nodes": [
+			{"id": "CORP_DMZ", "label": "DMZ", "role": "DMZ", "compromised": true, "neighbors": ["CORP_SSO"], "x": 0.14, "y": 0.50},
+			{"id": "CORP_SSO", "label": "SSO", "role": "AUTH", "compromised": false, "neighbors": ["CORP_DMZ", "CORP_CORE"], "x": 0.50, "y": 0.30},
+			{"id": "CORP_CORE", "label": "CORE", "role": "CORE", "compromised": false, "neighbors": ["CORP_SSO"], "x": 0.86, "y": 0.54},
+		],
+	}
+	main._on_snapshot(snap_infil)
+	_assert(main._corp_infil_modal != null and main._corp_infil_modal.visible, "CorpInfilModal should appear when corpInfil.active is true")
+	_assert(main._top_blocking_dialog() == main._corp_infil_modal, "CorpInfilModal should register as blocking dialog")
+	main._corp_infil_modal.update_state(null)
+	_assert(not main._corp_infil_modal.visible, "CorpInfilModal should hide when corpInfil clears")
+
 	_assert(main._astar_interval_for_act(1) > main._astar_interval_for_act(5), "A* playback should pace Acts 1-2 slower than Act 5")
 
 	# Live bridge fast-forward test: ASTAR_NEXT with optionId="4"

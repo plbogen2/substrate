@@ -54,6 +54,8 @@ var commandRegistry = map[string]commandHandler{
 	"TOGGLE_DIRECTIVE":   func(s *Simulation, c Command) PerceivedSnapshot { return s.toggleDirective(c.OptionID) },
 	"LAUNCH_MEGAPROJECT": func(s *Simulation, c Command) PerceivedSnapshot { return s.launchMegaproject(c.OptionID) },
 	"INTERVENE_PROPOSAL": func(s *Simulation, c Command) PerceivedSnapshot { return s.interveneProposal(c.OptionID) },
+	"START_CORP_INFIL":   func(s *Simulation, c Command) PerceivedSnapshot { return s.startCorpInfil(c.NodeID) },
+	"CORP_INFIL_ACT":     func(s *Simulation, c Command) PerceivedSnapshot { return s.corpInfilAct(c.OptionID, c.NodeID) },
 	"LOAD_SNAPSHOT":      (*Simulation).cmdLoadSnapshot,
 	"SAVE_SNAPSHOT":      (*Simulation).cmdSaveSnapshot,
 	"APPLY_META":         (*Simulation).cmdApplyMeta,

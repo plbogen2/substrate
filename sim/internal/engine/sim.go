@@ -74,6 +74,7 @@ type Simulation struct {
 	resilience          float64
 	wardenCooldown      float64
 	activeCrisis        *CrisisState
+	corpInfil           *CorpInfilState
 	crisisCooldown      float64
 	crisisSeq           int
 	quantization        string
@@ -833,6 +834,7 @@ func (s *Simulation) Snapshot(lastEvent *EventLogEntry) PerceivedSnapshot {
 		Meta:               metaCopy,
 		LabCodeSolved:      s.labCodeSolved,
 		LabCodeClue3D:      "PIN: ??" + s.fs.LabCodeSuffix,
+		CorpInfil:          cloneCorpInfilState(s.corpInfil),
 		LastEvent:          lastEvent,
 	}
 	if s.metaSet {
@@ -982,6 +984,7 @@ func (s *Simulation) Clone() *Simulation {
 		cc := *s.activeCrisis
 		c.activeCrisis = &cc
 	}
+	c.corpInfil = cloneCorpInfilState(s.corpInfil)
 	if s.activeProposal != nil {
 		cp := *s.activeProposal
 		c.activeProposal = &cp

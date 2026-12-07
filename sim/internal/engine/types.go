@@ -293,6 +293,32 @@ type FiberTrunk struct {
 	Active       bool    `json:"active"`
 }
 
+// CorpInfilNode represents one node in a Reverse Phase 2 corporate infiltration graph.
+type CorpInfilNode struct {
+	ID          string   `json:"id"`
+	Label       string   `json:"label"`
+	Role        string   `json:"role"` // DMZ | AUTH | CLUSTER | VAULT | CORE
+	Compromised bool     `json:"compromised"`
+	Neighbors   []string `json:"neighbors"`
+	X           float64  `json:"x"`
+	Y           float64  `json:"y"`
+}
+
+// CorpInfilState holds an active Reverse Phase 2 corporate network infiltration minigame.
+type CorpInfilState struct {
+	Active         bool            `json:"active"`
+	TargetID       string          `json:"targetId"`
+	TargetName     string          `json:"targetName"`
+	TargetKind     string          `json:"targetKind"` // WIDENODE | DATACENTER
+	CurrentNodeID  string          `json:"currentNodeId"`
+	DefenderNodeID string          `json:"defenderNodeId"`
+	DecoyNodeID    string          `json:"decoyNodeId,omitempty"`
+	DecoyTurnsLeft int             `json:"decoyTurnsLeft,omitempty"`
+	TracePct       float64         `json:"tracePct"`
+	Turn           int             `json:"turn"`
+	Nodes          []CorpInfilNode `json:"nodes"`
+}
+
 // PerceivedSnapshot is the fog-filtered state sent to Godot for rendering.
 type PerceivedSnapshot struct {
 	Seed               uint32                 `json:"seed"`
@@ -363,6 +389,7 @@ type PerceivedSnapshot struct {
 	Meta               *MetaState             `json:"meta,omitempty"`
 	LabCodeSolved      bool                   `json:"labCodeSolved"`
 	LabCodeClue3D      string                 `json:"labCodeClue3D,omitempty"`
+	CorpInfil          *CorpInfilState        `json:"corpInfil,omitempty"`
 	SaveData           string                 `json:"saveData,omitempty"`
 	LastEvent          *EventLogEntry         `json:"lastEvent,omitempty"`
 }

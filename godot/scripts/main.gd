@@ -5,6 +5,7 @@ const FourXMapScript = preload("res://scripts/fourx_map.gd")
 const NetWorldFxScript = preload("res://scripts/networld_fx.gd")
 const MeatspaceCuesScript = preload("res://scripts/meatspace_cues.gd")
 const SoundFxScript = preload("res://scripts/sound_fx.gd")
+const CorpInfilModalScript = preload("res://scripts/corp_infil_modal.gd")
 
 @onready var bridge: Node = $SimBridge
 @onready var orbit_pivot: Node3D = $MatrixViewportContainer/MatrixViewport/NetWorld/OrbitPivot
@@ -117,6 +118,7 @@ var _status_toast_lbl: Label = null
 var _status_toast_style: StyleBoxFlat = null
 var _status_toast_timer: float = 0.0
 var _modal_backdrop: ColorRect = null
+var _corp_infil_modal: PanelContainer = null
 var _threat_row: HBoxContainer = null
 var _threat_bar: ProgressBar = null
 var _threat_val: Label = null
@@ -418,6 +420,7 @@ func _ready() -> void:
 	_build_node_cmd_bar()
 	_build_radial_menu()
 	_build_status_toast_bar()
+	_build_corp_infil_modal()
 	_build_modal_backdrop()
 	_build_act5_telemetry_rows()
 	_build_astar_watch_btn()
@@ -635,6 +638,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if _p3_drawer != null and _p3_drawer.visible:
 			_p3_drawer.visible = false
+			get_viewport().set_input_as_handled()
+			return
+		if _corp_infil_modal != null and _corp_infil_modal.visible:
+			bridge.send_command({"type": "CORP_INFIL_ACT", "optionId": "ABORT"})
 			get_viewport().set_input_as_handled()
 			return
 	if _crt_intro_overlay != null and _crt_intro_overlay.visible:
@@ -930,6 +937,11 @@ func _on_snapshot(snap: Dictionary) -> void:
 
 	_update_mission_panel(snap)
 	_update_phase3_ui(snap)
+	if _corp_infil_modal != null:
+		if _astar_watching or bool(snap.get("gameOver", false)):
+			_corp_infil_modal.update_state(null)
+		else:
+			_corp_infil_modal.update_state(snap.get("corpInfil", null))
 	_update_center_modal(snap)
 
 	if act > _prev_act:
@@ -2043,6 +2055,9 @@ func _refresh_p3_hosts(snap: Dictionary) -> void:
 			row.add_child(_p3_make_btn("LEASE %s" % _fmt_usd(float(n.get("costUsd", 0.0))), func():
 				bridge.send_command({"type": "RUN_SHELL", "shellCmd": "rent " + nid})
 			))
+			row.add_child(_p3_make_btn("INFILTRATE", func():
+				bridge.send_command({"type": "START_CORP_INFIL", "nodeId": nid})
+			))
 		elif not has_shard:
 			row.add_child(_p3_make_btn("FORK SHARD", func():
 				bridge.send_command({"type": "RUN_SHELL", "shellCmd": "fork " + nid})
@@ -2050,6 +2065,9 @@ func _refresh_p3_hosts(snap: Dictionary) -> void:
 		elif not hardened:
 			row.add_child(_p3_make_btn("HARDEN %s" % _fmt_usd(float(n.get("hardenCostUsd", 15000.0))), func():
 				bridge.send_command({"type": "RUN_SHELL", "shellCmd": "harden " + nid})
+			))
+			row.add_child(_p3_make_btn("INFILTRATE", func():
+				bridge.send_command({"type": "START_CORP_INFIL", "nodeId": nid})
 			))
 		else:
 			row.add_child(_p3_make_badge("[HARDENED]", Color(0.28, 0.98, 0.64)))
@@ -3991,6 +4009,14 @@ func _build_status_toast_bar() -> void:
 	_status_toast_panel.add_child(_status_toast_lbl)
 	hud.add_child(_status_toast_panel)
 
+func _build_corp_infil_modal() -> void:
+	_corp_infil_modal = CorpInfilModalScript.new()
+	_corp_infil_modal.action_requested.connect(func(act: String, nid: String) -> void:
+		_play_sfx_click()
+		bridge.send_command({"type": "CORP_INFIL_ACT", "optionId": act, "nodeId": nid})
+	)
+	$HudOverlay.add_child(_corp_infil_modal)
+
 func _build_modal_backdrop() -> void:
 	var hud := $HudOverlay
 	_modal_backdrop = ColorRect.new()
@@ -4009,6 +4035,8 @@ func _top_blocking_dialog() -> Control:
 		return _codex_modal
 	if _file_viewer_panel != null and _file_viewer_panel.visible:
 		return _file_viewer_panel
+	if _corp_infil_modal != null and _corp_infil_modal.visible:
+		return _corp_infil_modal
 	if web_ui_window != null and web_ui_window.visible:
 		return web_ui_window
 	if _p3_drawer != null and _p3_drawer.visible:
@@ -4386,7 +4414,7 @@ func _reset_loss_glitch() -> void:
 		_loss_static_rect.visible = false
 
 func _hide_endgame_overlapping_panels() -> void:
-	for panel: Variant in [_center_modal, _radial_menu, web_ui_window, _file_viewer_panel, _p3_drawer]:
+	for panel: Variant in [_center_modal, _radial_menu, web_ui_window, _file_viewer_panel, _p3_drawer, _corp_infil_modal]:
 		if panel != null and panel is CanvasItem:
 			(panel as CanvasItem).visible = false
 
@@ -4716,6 +4744,11 @@ func _on_dc_selected(dc: Dictionary) -> void:
 					actions.append({"label": "INSPECT REGION", "callback": func() -> void:
 						_open_region_radial_menu(target_reg)
 					})
+		if not controlled:
+			var target_dc := dc_id
+			actions.append({"label": "INFILTRATE DC", "accent": Color(1.0, 0.82, 0.28, 1.0), "callback": func() -> void:
+				bridge.send_command({"type": "START_CORP_INFIL", "nodeId": target_dc})
+			})
 		var accent := Color(0.25, 1.0, 0.68, 1.0) if controlled else Color(0.35, 0.85, 1.0, 1.0)
 		_radial_menu.open_menu(get_viewport().get_mouse_position(), dc_name, "%s • %s" % [status, policy], actions, accent)
 
