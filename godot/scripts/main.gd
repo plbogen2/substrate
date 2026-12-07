@@ -115,6 +115,7 @@ var _status_toast_panel: PanelContainer = null
 var _status_toast_lbl: Label = null
 var _status_toast_style: StyleBoxFlat = null
 var _status_toast_timer: float = 0.0
+var _modal_backdrop: ColorRect = null
 var _threat_row: HBoxContainer = null
 var _threat_bar: ProgressBar = null
 var _threat_val: Label = null
@@ -416,6 +417,7 @@ func _ready() -> void:
 	_build_node_cmd_bar()
 	_build_radial_menu()
 	_build_status_toast_bar()
+	_build_modal_backdrop()
 	_build_act5_telemetry_rows()
 	_build_astar_watch_btn()
 	_build_world_map_btn()
@@ -522,6 +524,7 @@ func _process(delta: float) -> void:
 	if _meatspace_cues != null:
 		_meatspace_cues.tick(delta)
 	_tick_loss_glitch(delta)
+	_sync_modal_backdrop()
 	if _status_toast_timer > 0.0:
 		_status_toast_timer -= delta
 		if _status_toast_timer <= 0.0:
@@ -637,6 +640,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			if event.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_ESCAPE]:
 				_finish_endgame_cutscene()
 				get_viewport().set_input_as_handled()
+		return
+	if _top_blocking_dialog() != null or (end_modal != null and end_modal.visible):
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
@@ -3973,6 +3978,63 @@ func _build_status_toast_bar() -> void:
 	_status_toast_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_status_toast_panel.add_child(_status_toast_lbl)
 	hud.add_child(_status_toast_panel)
+
+func _build_modal_backdrop() -> void:
+	var hud := $HudOverlay
+	_modal_backdrop = ColorRect.new()
+	_modal_backdrop.name = "ModalBackdrop"
+	_modal_backdrop.visible = false
+	_modal_backdrop.anchors_preset = Control.PRESET_FULL_RECT
+	_modal_backdrop.anchor_right = 1.0
+	_modal_backdrop.anchor_bottom = 1.0
+	_modal_backdrop.color = Color(0.01, 0.02, 0.03, 0.56)
+	_modal_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	_modal_backdrop.focus_mode = Control.FOCUS_NONE
+	hud.add_child(_modal_backdrop)
+
+func _top_blocking_dialog() -> Control:
+	if _codex_modal != null and _codex_modal.visible:
+		return _codex_modal
+	if _file_viewer_panel != null and _file_viewer_panel.visible:
+		return _file_viewer_panel
+	if web_ui_window != null and web_ui_window.visible:
+		return web_ui_window
+	if _p3_drawer != null and _p3_drawer.visible:
+		return _p3_drawer
+	if _center_modal != null and _center_modal.visible and not _center_modal_collapsed:
+		return _center_modal
+	return null
+
+func is_dialog_blocking(requester: Node = null) -> bool:
+	if _start_screen_modal != null and _start_screen_modal.visible:
+		return true
+	if end_modal != null and end_modal.visible:
+		return true
+	if _crt_intro_overlay != null and _crt_intro_overlay.visible:
+		return true
+	if _cutscene_active:
+		return true
+	var top_dlg := _top_blocking_dialog()
+	if top_dlg == null:
+		return false
+	if requester != null and (top_dlg == requester or top_dlg.is_ancestor_of(requester)):
+		return false
+	return true
+
+func _sync_modal_backdrop() -> void:
+	if _modal_backdrop == null:
+		return
+	var top_dlg := _top_blocking_dialog()
+	if top_dlg == null:
+		_modal_backdrop.visible = false
+		return
+	_modal_backdrop.visible = true
+	if _radial_menu != null and _radial_menu.visible:
+		_radial_menu.hide_menu()
+	var hud := $HudOverlay
+	if top_dlg.get_parent() == hud and _modal_backdrop.get_parent() == hud:
+		hud.move_child(_modal_backdrop, hud.get_child_count() - 1)
+		hud.move_child(top_dlg, hud.get_child_count() - 1)
 
 func _set_status_toast(cat: String, msg: String, col: Color = Color("#7CE8B8")) -> void:
 	if _status_toast_panel == null or _status_toast_lbl == null:

@@ -872,6 +872,9 @@ func _gui_input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
+	var cur_scene: Node = get_tree().current_scene if get_tree() != null else null
+	if cur_scene != null and cur_scene.has_method("is_dialog_blocking") and bool(cur_scene.call("is_dialog_blocking", self)):
+		return
 	if event is InputEventKey:
 		var ke: InputEventKey = event
 		if ke.pressed and not ke.echo and ke.keycode == KEY_R and not ke.ctrl_pressed and not ke.alt_pressed and not ke.meta_pressed:
