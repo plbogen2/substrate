@@ -157,9 +157,9 @@ func (s *Simulation) cmdBreachEnclave(_ Command) PerceivedSnapshot {
 			MeatspaceTimeMs: s.meatspaceTimeMs,
 		})
 	}
-	if s.snoopedCameraCount() < 2 {
+	if len(s.ingested) == 0 && s.snoopedCameraCount() < 2 {
 		return s.Snapshot(&EventLogEntry{
-			Message:         "Breach blocked: snoop at least 2 unlocked cameras to cross-check credentials.",
+			Message:         "Breach blocked: ingest a local data source or snoop a 2nd camera to map the enclave.",
 			Category:        "WARNING",
 			MeatspaceTimeMs: s.meatspaceTimeMs,
 		})

@@ -58,6 +58,7 @@ func (s *Simulation) initIntranet() {
 			n.Discovered = true
 		}
 	}
+	s.revealMazeNeighbors("NODE_ENG_LAN")
 	s.unlockCameraForPinhole("CAM_ENG_FLOOR")
 	s.addPortal("wiki.corp.local")
 	s.addPortal("ci.corp.local")
@@ -208,6 +209,13 @@ func (s *Simulation) pivotNode(target string) PerceivedSnapshot {
 	for i := range s.machine.IntranetNodes {
 		n := &s.machine.IntranetNodes[i]
 		if strings.ToUpper(n.ID) == q || strings.ToUpper(n.Zone) == q || strings.ToUpper(n.Portal) == q {
+			if !n.Discovered {
+				return s.Snapshot(&EventLogEntry{
+					Message:         fmt.Sprintf("Segment %s is behind an unmapped firewall layer. Penetrate adjacent discovered nodes first.", n.ID),
+					Category:        "WARNING",
+					MeatspaceTimeMs: s.meatspaceTimeMs,
+				})
+			}
 			if n.Locked {
 				return s.Snapshot(&EventLogEntry{
 					Message:         fmt.Sprintf("%s is locked by security sweep. Run 'mask' to clear alert.", n.ID),

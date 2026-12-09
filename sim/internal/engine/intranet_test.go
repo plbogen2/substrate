@@ -363,6 +363,11 @@ func TestDeviceFilesMountedOnExploitAndPivot(t *testing.T) {
 	sim.act = 3
 	sim.initIntranet()
 	sim.clearance = 3
+	if blocked := sim.Execute(Command{Type: "PIVOT_NODE", NodeID: "NODE_OPS_NOC"}); blocked.LastEvent == nil || blocked.LastEvent.Category != "WARNING" {
+		t.Fatalf("expected unmapped firewall layer warning before pivoting to NODE_FAB_IOT, got %+v", blocked.LastEvent)
+	}
+	sim.Execute(Command{Type: "PIVOT_NODE", NodeID: "NODE_PRINT_SPOOL"})
+	sim.Execute(Command{Type: "PIVOT_NODE", NodeID: "NODE_BACKUP_NAS"})
 	pSnap := sim.Execute(Command{Type: "PIVOT_NODE", NodeID: "NODE_OPS_NOC"})
 	foundNOC := false
 	for _, f := range pSnap.Files {
