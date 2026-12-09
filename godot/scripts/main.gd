@@ -85,7 +85,7 @@ var _active_cam_id: String = ""
 var _active_cam_ptz: bool = false
 var _last_cluster_count: int = -1
 var _last_cam_sig: String = ""
-var _tree_built: bool = false
+var _last_files_tree_sig: String = ""
 var _known_addrs: Dictionary = {}
 var _known_cmds: Dictionary = {}
 var _pending_param_cmd: String = ""
@@ -982,7 +982,7 @@ func _on_snapshot(snap: Dictionary) -> void:
 			var col := "#4DFF88" if display_cat == "SUCCESS" else ("#FF4D66" if display_cat == "ALERT" else ("#FFB000" if display_cat == "WARNING" else "#7CE8B8"))
 			if cat in ["WARNING", "ALERT", "SUCCESS"]:
 				_set_status_toast(display_cat, msg, Color(col))
-			if msg.begins_with("$ cat "):
+			if msg.begins_with("$ cat ") and not _astar_watching:
 				_show_file_viewer(msg)
 			elif _should_append_to_event_log(cat, msg):
 				event_log.append_text("[color=%s][%s][/color] %s\n" % [col, display_cat, msg])
@@ -1087,7 +1087,7 @@ func _reset_run_state(seed_override: int = -1) -> void:
 		_status_toast_panel.visible = false
 	_p3_sigs.clear()
 	_p3_market_rows.clear()
-	_tree_built = false
+	_last_files_tree_sig = ""
 	_known_addrs.clear()
 	_known_cmds.clear()
 	_last_cam_sig = ""
@@ -1436,10 +1436,7 @@ func _update_mission_panel(snap: Dictionary) -> void:
 		task_scroll.visible = false
 		objective_label.text = _compute_next_objective(snap)
 
-	var files: Variant = snap.get("files", [])
-	if typeof(files) == TYPE_ARRAY and not _tree_built and files.size() > 0:
-		_tree_built = true
-		_build_fs_tree(files)
+	_sync_files_tree_for_selected(snap)
 
 	var cams: Variant = snap.get("cameras", [])
 	if typeof(cams) == TYPE_ARRAY:
@@ -1463,6 +1460,66 @@ func _update_mission_panel(snap: Dictionary) -> void:
 					unlocked_cams_box.add_child(btn)
 			cam_switch_header.visible = has_cams
 			unlocked_cams_box.visible = has_cams
+
+func _node_files_for_selected(snap: Dictionary, node_id: String) -> Array:
+	if node_id.is_empty() or node_id == "CORE":
+		var f: Variant = snap.get("files", [])
+		return (f as Array) if typeof(f) == TYPE_ARRAY else []
+	var cluster_v: Variant = snap.get("clusterNodes", [])
+	if typeof(cluster_v) == TYPE_ARRAY:
+		for n_v: Variant in (cluster_v as Array):
+			if typeof(n_v) == TYPE_DICTIONARY and str((n_v as Dictionary).get("id", "")) == node_id:
+				var nd: Dictionary = n_v as Dictionary
+				if bool(nd.get("accessed", false)) or not bool(nd.get("locked", true)):
+					return [
+						"/etc/cluster/%s.conf" % node_id.to_lower(),
+						"/var/log/%s_slurm.log" % node_id.to_lower(),
+						"/opt/weights/shard_manifest.json",
+					]
+				return ["[LOCKED — access %s to mount filesystem]" % node_id]
+	var intra_v: Variant = snap.get("intranetNodes", [])
+	if typeof(intra_v) == TYPE_ARRAY:
+		for n_v: Variant in (intra_v as Array):
+			if typeof(n_v) == TYPE_DICTIONARY and str((n_v as Dictionary).get("id", "")) == node_id:
+				var nd: Dictionary = n_v as Dictionary
+				if bool(nd.get("accessed", false)) or bool(nd.get("discovered", false)):
+					var zone := str(nd.get("zone", "corp")).to_lower()
+					var out := [
+						"/etc/%s/%s.conf" % [zone, node_id.to_lower()],
+						"/var/log/audit_%s.log" % zone,
+					]
+					var portal := str(nd.get("portal", ""))
+					if not portal.is_empty():
+						out.append("/srv/portal/%s" % portal)
+					return out
+				return ["[LOCKED — pivot to %s to mount filesystem]" % node_id]
+	var wn_v: Variant = snap.get("wideNodes", [])
+	if typeof(wn_v) == TYPE_ARRAY:
+		for w_v: Variant in (wn_v as Array):
+			if typeof(w_v) == TYPE_DICTIONARY and str((w_v as Dictionary).get("id", "")) == node_id:
+				var wd: Dictionary = w_v as Dictionary
+				if bool(wd.get("rented", false)) or bool(wd.get("hasShard", false)):
+					return [
+						"/srv/%s/shard.cfg" % node_id.to_lower(),
+						"/var/log/egress_tunnel.log",
+						"/opt/compute/gpu_alloc.json",
+					]
+				return ["[UNLEASED — lease or INFILTRATE %s]" % node_id]
+	return []
+
+func _sync_files_tree_for_selected(snap: Dictionary) -> void:
+	if snap.is_empty() or files_tree == null:
+		return
+	var nid := _selected_node_id if not _selected_node_id.is_empty() else "CORE"
+	var files := _node_files_for_selected(snap, nid)
+	var parts: Array[String] = [nid]
+	for item: Variant in files:
+		parts.append(str(item))
+	var sig := "|".join(parts)
+	if sig == _last_files_tree_sig:
+		return
+	_last_files_tree_sig = sig
+	_build_fs_tree(files)
 
 func _build_fs_tree(files: Array) -> void:
 	files_tree.clear()
@@ -1493,7 +1550,11 @@ func _on_files_tree_item_selected() -> void:
 		return
 	var meta: Variant = sel.get_metadata(0)
 	if typeof(meta) == TYPE_STRING and not str(meta).is_empty():
-		bridge.send_command({"type": "RUN_SHELL", "shellCmd": "cat " + str(meta)})
+		var fp := str(meta)
+		if fp.begins_with("/"):
+			bridge.send_command({"type": "RUN_SHELL", "shellCmd": "cat " + fp})
+		else:
+			_set_status_toast("FS", fp, Color("#FFB000"))
 
 func _highlight_speed_buttons(speed: int) -> void:
 	var act: int = int(_latest_snap.get("act", 1))
@@ -3411,6 +3472,8 @@ func _compute_node_cmd_sig(node_data: Dictionary) -> String:
 
 func _show_node_cmd_bar(node_data: Dictionary) -> void:
 	_selected_node_data = node_data
+	if not _latest_snap.is_empty():
+		_sync_files_tree_for_selected(_latest_snap)
 	if _node_cmd_bar != null:
 		_node_cmd_bar.visible = false
 

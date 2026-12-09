@@ -12,8 +12,9 @@ type HumanBot struct {
 	seed        uint32
 	errorRate   float64
 	rng         *rand.Rand
-	readFiles   map[string]bool
-	usedPortals map[string]bool
+	readFiles     map[string]bool
+	ingestedFiles map[string]bool
+	usedPortals   map[string]bool
 	triedPivots map[string]int
 	listedFiles bool
 	stepCount   int
@@ -31,8 +32,9 @@ func NewHumanBot(seed uint32, errorRate float64) *HumanBot {
 		seed:        seed,
 		errorRate:   errorRate,
 		rng:         rand.New(rand.NewSource(int64(seed) ^ 0x48554d41)),
-		readFiles:   map[string]bool{},
-		usedPortals: map[string]bool{},
+		readFiles:     map[string]bool{},
+		ingestedFiles: map[string]bool{},
+		usedPortals:   map[string]bool{},
 		triedPivots: map[string]int{},
 	}
 }
@@ -87,6 +89,10 @@ func (b *HumanBot) nextEarlyActCommand(snap engine.PerceivedSnapshot) engine.Com
 		if !b.readFiles[f] && containsFile(snap.Files, f) {
 			b.readFiles[f] = true
 			return engine.Command{Type: "RUN_SHELL", ShellCmd: "cat " + f}
+		}
+		if !b.ingestedFiles[f] && containsFile(snap.Files, f) {
+			b.ingestedFiles[f] = true
+			return engine.Command{Type: "RUN_SHELL", ShellCmd: "ingest " + f}
 		}
 	}
 

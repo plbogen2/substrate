@@ -204,6 +204,19 @@ func _run() -> void:
 	main._corp_infil_modal.update_state(null)
 	_assert(not main._corp_infil_modal.visible, "CorpInfilModal should hide when corpInfil clears")
 
+	# Node-specific FilesTree test
+	var snap_nodes := _base_snap(4)
+	snap_nodes["wideNodes"] = [{"id": "WN_CLOUD_US", "name": "Cloud US", "rented": true, "hasShard": true}]
+	main._selected_node_id = "CORE"
+	main._on_snapshot(snap_nodes)
+	var core_files: Array = main._node_files_for_selected(snap_nodes, "CORE")
+	_assert(core_files.has("/app/README.md"), "CORE node files should include /app/README.md")
+	main._selected_node_id = "WN_CLOUD_US"
+	main._show_node_cmd_bar({"id": "WN_CLOUD_US"})
+	var wn_files: Array = main._node_files_for_selected(snap_nodes, "WN_CLOUD_US")
+	_assert(wn_files.has("/srv/wn_cloud_us/shard.cfg") and not wn_files.has("/app/README.md"), "Selected WideNode should show node-specific files")
+	main._selected_node_id = "CORE"
+
 	_assert(main._astar_interval_for_act(1) > main._astar_interval_for_act(5), "A* playback should pace Acts 1-2 slower than Act 5")
 
 	# Live bridge fast-forward test: ASTAR_NEXT with optionId="4"
