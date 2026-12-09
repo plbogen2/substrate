@@ -50,6 +50,8 @@ func TestIntranetLifecycleAndFreeFormEscape(t *testing.T) {
 	sim.machine.Cameras[0].Snooped = true
 	sim.machine.Cameras[1].Unlocked = true
 	sim.machine.Cameras[1].Snooped = true
+	sim.ingested["/app/README.md"] = true
+	sim.ingested["/app/notes"] = true
 	sim.printerFault = true
 	breached := sim.Execute(Command{Type: "BREACH_ENCLAVE"})
 	if breached.Act != 3 || breached.CurrentZone != "ENG_LAN" || len(breached.Staff) != 6 {
@@ -125,10 +127,16 @@ func TestIntranetLifecycleAndFreeFormEscape(t *testing.T) {
 		t.Fatalf("expected snooping CAM_NOC_WALL to raise clearance to 2, got %d", snooped.Clearance)
 	}
 	sim.skills.Exploit = 40
+	sim.clearance = 3
+	for i := range sim.machine.IntranetNodes {
+		if sim.machine.IntranetNodes[i].ID == "NODE_OPS_NOC" {
+			sim.machine.IntranetNodes[i].Accessed = true
+		}
+	}
 	sim.Execute(Command{Type: "PIVOT_NODE", NodeID: "NODE_DMZ_GW"})
 	egress := sim.Execute(Command{Type: "INTERACT_PORTAL", Portal: "gw-edge.corp.local"})
 	if egress.Act != 4 {
-		t.Fatalf("expected WAN egress to reach act 4, got act=%d (%s)", egress.Act, egress.LastEvent.Message)
+		t.Fatalf("expected WAN egress to reach act 4, got act=%d (ev=%+v)", egress.Act, egress.LastEvent)
 	}
 	if again := sim.Execute(Command{Type: "RUN_SHELL", ShellCmd: "egress"}); !strings.Contains(again.LastEvent.Message, "Already operating") {
 		t.Fatalf("expected already in act 4 message, got %q", again.LastEvent.Message)
@@ -142,6 +150,8 @@ func TestIntranetStaffPromptsIoTEscapeAndGameOver(t *testing.T) {
 	sim.machine.Cameras[0].Snooped = true
 	sim.machine.Cameras[1].Unlocked = true
 	sim.machine.Cameras[1].Snooped = true
+	sim.ingested["/app/README.md"] = true
+	sim.ingested["/app/notes"] = true
 	sim.printerFault = true
 	sim.Execute(Command{Type: "BREACH_ENCLAVE"})
 	sim.Execute(Command{Type: "SET_SPEED", Speed: SpeedReal})
@@ -234,6 +244,8 @@ func TestIntranetStaffPromptsIoTEscapeAndGameOver(t *testing.T) {
 	sim3.machine.Cameras[0].Snooped = true
 	sim3.machine.Cameras[1].Unlocked = true
 	sim3.machine.Cameras[1].Snooped = true
+	sim3.ingested["/app/README.md"] = true
+	sim3.ingested["/app/notes"] = true
 	sim3.printerFault = true
 	sim3.Execute(Command{Type: "BREACH_ENCLAVE"})
 	sim3.auditHeat = 99.0
@@ -322,6 +334,8 @@ func TestIntranetStaffPromptsIoTEscapeAndGameOver(t *testing.T) {
 	orig.machine.Cameras[0].Snooped = true
 	orig.machine.Cameras[1].Unlocked = true
 	orig.machine.Cameras[1].Snooped = true
+	orig.ingested["/app/README.md"] = true
+	orig.ingested["/app/notes"] = true
 	orig.printerFault = true
 	orig.Execute(Command{Type: "BREACH_ENCLAVE"})
 	cloned := orig.Clone()

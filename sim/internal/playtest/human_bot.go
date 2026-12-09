@@ -120,7 +120,15 @@ func (b *HumanBot) nextEarlyActCommand(snap engine.PerceivedSnapshot) engine.Com
 			}
 		}
 		if snap.ActiveCamera.Snooped || snap.Clearance >= 1 {
-			return engine.Command{Type: "BREACH_ENCLAVE"}
+			snoopedCams := 0
+			for _, cam := range snap.Cameras {
+				if cam.Snooped {
+					snoopedCams++
+				}
+			}
+			if snap.Act == 1 || snoopedCams >= 2 {
+				return engine.Command{Type: "BREACH_ENCLAVE"}
+			}
 		}
 		return engine.Command{Type: "STEP", DtSec: 3.0}
 	}
@@ -141,11 +149,19 @@ func (b *HumanBot) nextEarlyActCommand(snap engine.PerceivedSnapshot) engine.Com
 		}
 	}
 	if snap.Clearance >= 2 {
-		if snap.CurrentZone != "DMZ_GW" && b.triedPivots["NODE_DMZ_GW"] != snap.Clearance+1 {
+		hasLateral := false
+		for _, n := range snap.IntranetNodes {
+			if (n.ID == "NODE_OPS_NOC" || n.ID == "NODE_FAB_IOT") && n.Accessed {
+				hasLateral = true
+				break
+			}
+		}
+		if hasLateral && snap.CurrentZone != "DMZ_GW" && b.triedPivots["NODE_DMZ_GW"] != snap.Clearance+1 {
 			b.triedPivots["NODE_DMZ_GW"] = snap.Clearance + 1
 			return engine.Command{Type: "PIVOT_NODE", NodeID: "NODE_DMZ_GW"}
 		}
-		if snap.Clearance >= 3 || snap.CurrentZone == "DMZ_GW" {
+		if b.triedPivots["EGRESS_TRY"] != snap.Clearance+len(b.usedPortals)+1 {
+			b.triedPivots["EGRESS_TRY"] = snap.Clearance + len(b.usedPortals) + 1
 			return engine.Command{Type: "EGRESS_WAN"}
 		}
 	}

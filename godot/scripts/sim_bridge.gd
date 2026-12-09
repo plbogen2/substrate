@@ -2,6 +2,7 @@ class_name SimBridge
 extends Node
 
 signal snapshot_received(snapshot: Dictionary)
+signal command_sent(cmd: Dictionary)
 
 var _pid: int = -1
 var _stdio: FileAccess = null
@@ -49,6 +50,7 @@ func _reader_loop() -> void:
 func send_command(cmd: Dictionary) -> void:
 	if _stdio == null:
 		return
+	command_sent.emit(cmd)
 	_stdio.store_line(JSON.stringify(cmd))
 	_stdio.flush()
 

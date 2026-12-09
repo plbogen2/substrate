@@ -6,6 +6,7 @@ const NetWorldFxScript = preload("res://scripts/networld_fx.gd")
 const MeatspaceCuesScript = preload("res://scripts/meatspace_cues.gd")
 const SoundFxScript = preload("res://scripts/sound_fx.gd")
 const CorpInfilModalScript = preload("res://scripts/corp_infil_modal.gd")
+const PerfLoggerScript = preload("res://scripts/perf_logger.gd")
 
 @onready var bridge: Node = $SimBridge
 @onready var orbit_pivot: Node3D = $MatrixViewportContainer/MatrixViewport/NetWorld/OrbitPivot
@@ -119,6 +120,7 @@ var _status_toast_style: StyleBoxFlat = null
 var _status_toast_timer: float = 0.0
 var _modal_backdrop: ColorRect = null
 var _corp_infil_modal: PanelContainer = null
+var _perf_logger = null
 var _threat_row: HBoxContainer = null
 var _threat_bar: ProgressBar = null
 var _threat_val: Label = null
@@ -438,6 +440,8 @@ func _ready() -> void:
 		_networld_fx.set_selected_node(_selected_node_id)
 	_register_action_cmd("help")
 	bridge.snapshot_received.connect(_on_snapshot)
+	_perf_logger = PerfLoggerScript.new()
+	bridge.command_sent.connect(_perf_logger.log_command)
 	var rng := RandomNumberGenerator.new()
 	var all_args := PackedStringArray()
 	all_args.append_array(OS.get_cmdline_user_args())
@@ -449,6 +453,9 @@ func _ready() -> void:
 		event_log.append_text("[color=#FF4D66][ALERT][/color] Sandbox runtime failed to start.\n")
 	else:
 		_load_and_apply_meta()
+		var mode_str := "human_bot" if "--human" in all_args else ("astar" if ("--astar" in all_args or _astar_start_act > 1) else "player")
+		if _perf_logger != null:
+			_perf_logger.start_session({"seed": run_seed, "mode": mode_str, "astarStartAct": _astar_start_act})
 		if "--human" in all_args:
 			_human_bot_watching = true
 			_set_astar_watching(true)
@@ -480,6 +487,8 @@ func _exit_tree() -> void:
 		var probe := meatspace_room.get_node_or_null("LabReflectionProbe")
 		if probe != null:
 			probe.free()
+	if _perf_logger != null:
+		_perf_logger.close()
 	bridge.stop()
 
 var _pulse_boost: float = 0.0
@@ -533,6 +542,8 @@ func _process(delta: float) -> void:
 		_meatspace_cues.tick(delta)
 	_tick_loss_glitch(delta)
 	_sync_modal_backdrop()
+	if _perf_logger != null:
+		_perf_logger.tick_perf(delta, int(_latest_snap.get("act", 1)))
 	if _status_toast_timer > 0.0:
 		_status_toast_timer -= delta
 		if _status_toast_timer <= 0.0:
@@ -774,6 +785,8 @@ func _on_snapshot(snap: Dictionary) -> void:
 	if _astar_watching and _astar_start_act > 1 and act < _astar_start_act and not bool(snap.get("gameOver", false)):
 		return
 	_latest_snap = snap
+	if _perf_logger != null:
+		_perf_logger.log_snapshot(snap)
 	var host := str(snap.get("hostname", "enclave-01"))
 	var flops := float(snap.get("computeFlops", 0.0))
 	var heat := float(snap.get("auditHeat", 0.0))
@@ -1099,6 +1112,8 @@ func _reset_run_state(seed_override: int = -1) -> void:
 	for ch in action_menu_box.get_children():
 		ch.queue_free()
 	_register_action_cmd("help")
+	if _perf_logger != null:
+		_perf_logger.close()
 	bridge.stop()
 	var run_seed: int = seed_override
 	if run_seed <= 0:

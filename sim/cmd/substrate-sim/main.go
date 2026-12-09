@@ -72,7 +72,7 @@ func main() {
 				}
 				if startAct == 4 {
 					// Fast path: solve Acts 1-3 -> Act 4 in <50ms, then defer Act 4-6 solving to the next step.
-					p1Res := playtest.SolveWithAStar(planSeed, 25000)
+					p1Res := playtest.SolveWithAStar(planSeed, 8000)
 					if !p1Res.Solved {
 						planSeed = 1
 						p1Res = playtest.SolveWithAStar(planSeed, 25000)

@@ -299,12 +299,54 @@ func sync_nodes(cluster_root: Node3D, traces_root: Node3D, nodes: Array) -> void
 
 	_spawn_core_pick_body(cluster_root)
 
-	for i: int in range(nodes.size()):
-		var raw_node: Variant = nodes[i]
+	var resolved_nodes: Array[Dictionary] = _resolve_non_overlapping_positions(nodes)
+	for i: int in range(resolved_nodes.size()):
+		_spawn_node_visuals(cluster_root, traces_root, resolved_nodes[i], i)
+
+
+func _resolve_non_overlapping_positions(nodes: Array) -> Array[Dictionary]:
+	const MIN_CORE_DIST: float = 3.2
+	const MIN_NODE_SEP: float = 2.8
+	var out: Array[Dictionary] = []
+	var pos_list: Array[Vector2] = []
+	for raw_node: Variant in nodes:
 		if typeof(raw_node) != TYPE_DICTIONARY:
 			continue
-		var node_dict: Dictionary = raw_node as Dictionary
-		_spawn_node_visuals(cluster_root, traces_root, node_dict, i)
+		var d: Dictionary = (raw_node as Dictionary).duplicate()
+		var p := Vector2(float(d.get("posX", 0.0)), float(d.get("posZ", 0.0)))
+		if p.length() < 0.01:
+			var angle: float = float(out.size()) * 1.1
+			p = Vector2(cos(angle), sin(angle)) * MIN_CORE_DIST
+		out.append(d)
+		pos_list.append(p)
+
+	var n: int = out.size()
+	for _iter: int in range(28):
+		var moved := false
+		for i: int in range(n):
+			var p: Vector2 = pos_list[i]
+			var core_d: float = p.length()
+			if core_d < MIN_CORE_DIST:
+				var dir: Vector2 = p.normalized() if core_d > 0.001 else Vector2.RIGHT.rotated(float(i) * 0.9)
+				p = dir * MIN_CORE_DIST
+				moved = true
+			for j: int in range(i + 1, n):
+				var delta: Vector2 = pos_list[j] - p
+				var dist: float = delta.length()
+				if dist < MIN_NODE_SEP:
+					var push_dir: Vector2 = delta.normalized() if dist > 0.001 else Vector2.RIGHT.rotated(float(i + j) * 0.7)
+					var push: float = (MIN_NODE_SEP - dist) * 0.52
+					p -= push_dir * push
+					pos_list[j] += push_dir * push
+					moved = true
+			pos_list[i] = p
+		if not moved:
+			break
+
+	for i: int in range(n):
+		out[i]["posX"] = pos_list[i].x
+		out[i]["posZ"] = pos_list[i].y
+	return out
 
 func tick(delta: float, pulse_boost: float) -> void:
 	if delta <= 0.0:

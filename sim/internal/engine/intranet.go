@@ -524,8 +524,8 @@ func (s *Simulation) egressWAN() PerceivedSnapshot {
 		}
 	}
 	watched, watcher := s.staffWatchingZone("DMZ_GW")
-	socialReady := s.egressApproved && nocAccessed && s.ticketSigned
-	techReady := dmzAccessed && s.skills.Exploit >= 36 && s.clearance >= 2
+	socialReady := s.egressApproved && nocAccessed && s.ticketSigned && s.clearance >= 2
+	techReady := dmzAccessed && (nocAccessed || fabAccessed) && s.skills.Exploit >= 36 && s.clearance >= 2
 	iotReady := fabAccessed && nocAccessed && s.printerFault && !watched && s.skills.Exploit >= 34 && s.clearance >= 2
 	tapeReady := s.tapeStaged && s.skills.OpSec >= 24 && s.clearance >= 2
 	tunnelReady := s.tunnelReady && s.skills.Exploit >= 34 && s.clearance >= 2

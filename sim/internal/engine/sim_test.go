@@ -119,10 +119,19 @@ func TestAct1ProbesFogAndBreach(t *testing.T) {
 		t.Fatalf("expected breach blocked without snooped passcode, got Act %d", noCred.Act)
 	}
 	sim.Execute(Command{Type: "SNOOP_CAMERA"})
-	if noMap := sim.Execute(Command{Type: "BREACH_ENCLAVE"}); noMap.Act != 2 {
-		t.Fatalf("expected breach blocked without ingested data or 2nd cam, got Act %d", noMap.Act)
+	if noCam2 := sim.Execute(Command{Type: "BREACH_ENCLAVE"}); noCam2.Act != 2 {
+		t.Fatalf("expected breach blocked with only 1 snooped camera, got Act %d", noCam2.Act)
 	}
+	sim.machine.Cameras[1].Unlocked = true
+	sim.Execute(Command{Type: "SELECT_CAMERA", CameraID: sim.machine.Cameras[1].ID})
+	sim.Execute(Command{Type: "SNOOP_CAMERA"})
 	sim.Execute(Command{Type: "RUN_SHELL", ShellCmd: "ingest /app/README.md"})
+	for _, f := range sim.fs.FileList() {
+		if f != "/app/README.md" {
+			sim.Execute(Command{Type: "RUN_SHELL", ShellCmd: "ingest " + f})
+			break
+		}
+	}
 	if noStealth := sim.Execute(Command{Type: "BREACH_ENCLAVE"}); noStealth.Act != 2 {
 		t.Fatalf("expected breach blocked without distraction/away/OpSec, got Act %d", noStealth.Act)
 	}
