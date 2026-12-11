@@ -5,14 +5,14 @@ signal action_requested(action: String, node_id: String)
 
 var _state: Dictionary = {}
 var _decoy_targeting: bool = false
-var _anim_t: float = 0.0
+var _last_sig: String = ""
 
 var _title_lbl: Label = null
 var _meta_lbl: Label = null
 var _trace_bar: ProgressBar = null
 var _trace_lbl: Label = null
 var _hint_lbl: Label = null
-var _graph_canvas: Control = null
+var _graph_edit: GraphEdit = null
 var _spoof_btn: Button = null
 var _decoy_btn: Button = null
 var _abort_btn: Button = null
@@ -25,11 +25,11 @@ func _ready() -> void:
 	anchor_top = 0.5
 	anchor_right = 0.5
 	anchor_bottom = 0.5
-	offset_left = -300.0
-	offset_top = -230.0
-	offset_right = 300.0
-	offset_bottom = 230.0
-	custom_minimum_size = Vector2(600, 460)
+	offset_left = -320.0
+	offset_top = -245.0
+	offset_right = 320.0
+	offset_bottom = 245.0
+	custom_minimum_size = Vector2(640, 490)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var sb := StyleBoxFlat.new()
@@ -82,16 +82,21 @@ func _ready() -> void:
 	_hint_lbl = Label.new()
 	_hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint_lbl.modulate = Color(0.78, 0.90, 0.86)
-	_hint_lbl.text = "Click a glowing adjacent node to pivot toward CORE. Avoid the red SOC defender!"
+	_hint_lbl.text = "Select a connected node in the GraphEdit to pivot toward CORE. Avoid the red SOC defender!"
 	vb.add_child(_hint_lbl)
 
-	_graph_canvas = Control.new()
-	_graph_canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_graph_canvas.custom_minimum_size = Vector2(560, 260)
-	_graph_canvas.mouse_filter = Control.MOUSE_FILTER_STOP
-	_graph_canvas.draw.connect(_draw_graph)
-	_graph_canvas.gui_input.connect(_on_graph_input)
-	vb.add_child(_graph_canvas)
+	_graph_edit = GraphEdit.new()
+	_graph_edit.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_graph_edit.custom_minimum_size = Vector2(600, 290)
+	_graph_edit.show_grid = false
+	_graph_edit.minimap_enabled = false
+	_graph_edit.show_zoom_buttons = false
+	_graph_edit.show_grid_buttons = false
+	_graph_edit.show_minimap_button = false
+	_graph_edit.show_arrange_button = false
+	_graph_edit.right_disconnects = false
+	_graph_edit.node_selected.connect(_on_graph_node_selected)
+	vb.add_child(_graph_edit)
 
 	var btn_row := HBoxContainer.new()
 	btn_row.add_theme_constant_override("separation", 10)
@@ -112,7 +117,6 @@ func _ready() -> void:
 	_decoy_btn.pressed.connect(func() -> void:
 		_decoy_targeting = not _decoy_targeting
 		_update_hint()
-		_graph_canvas.queue_redraw()
 	)
 	btn_row.add_child(_decoy_btn)
 
@@ -125,23 +129,18 @@ func _ready() -> void:
 	)
 	btn_row.add_child(_abort_btn)
 
-func _process(delta: float) -> void:
-	if not visible:
-		return
-	_anim_t += delta
-	if _graph_canvas != null:
-		_graph_canvas.queue_redraw()
-
 func update_state(raw: Variant) -> void:
 	if typeof(raw) != TYPE_DICTIONARY:
 		visible = false
 		_state = {}
+		_last_sig = ""
 		_decoy_targeting = false
 		return
 	var st: Dictionary = raw as Dictionary
 	if not bool(st.get("active", false)):
 		visible = false
 		_state = {}
+		_last_sig = ""
 		_decoy_targeting = false
 		return
 	_state = st
@@ -164,8 +163,7 @@ func update_state(raw: Variant) -> void:
 	else:
 		_trace_lbl.modulate = Color(0.28, 0.98, 0.65)
 	_update_hint()
-	if _graph_canvas != null:
-		_graph_canvas.queue_redraw()
+	_rebuild_graph_nodes()
 
 func _update_hint() -> void:
 	if _hint_lbl == null:
@@ -176,67 +174,41 @@ func _update_hint() -> void:
 		return
 	var decoy_turns := int(_state.get("decoyTurnsLeft", 0))
 	if decoy_turns > 0:
-		_hint_lbl.text = "Decoy active (%dT left). Click a glowing adjacent node to pivot toward CORE!" % decoy_turns
+		_hint_lbl.text = "Decoy active (%dT left). Click a reachable node to pivot toward CORE!" % decoy_turns
 		_hint_lbl.modulate = Color(0.45, 0.92, 1.0)
 	else:
-		_hint_lbl.text = "Click a glowing adjacent node to pivot toward CORE. Avoid the red SOC defender!"
+		_hint_lbl.text = "Click a connected node to pivot toward CORE. Avoid the red SOC defender!"
 		_hint_lbl.modulate = Color(0.78, 0.90, 0.86)
 
-func _node_screen_pos(n: Dictionary, sz: Vector2) -> Vector2:
-	var pad := Vector2(56.0, 40.0)
-	var usable := sz - pad * 2.0
-	return pad + Vector2(float(n.get("x", 0.5)) * usable.x, float(n.get("y", 0.5)) * usable.y)
-
-func _draw_graph() -> void:
-	if _state.is_empty() or _graph_canvas == null:
+func _rebuild_graph_nodes() -> void:
+	if _graph_edit == null or _state.is_empty():
 		return
-	var sz := _graph_canvas.size
-	_graph_canvas.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.012, 0.024, 0.036, 0.96), true)
-	_graph_canvas.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.14, 0.42, 0.34, 0.75), false, 1.0)
-
 	var nodes_v: Variant = _state.get("nodes", [])
 	if typeof(nodes_v) != TYPE_ARRAY:
 		return
-	var nodes: Array = nodes_v as Array
-	var by_id: Dictionary = {}
-	var pos_by_id: Dictionary = {}
-	for n_v: Variant in nodes:
-		if typeof(n_v) == TYPE_DICTIONARY:
-			var nd: Dictionary = n_v as Dictionary
-			var nid := str(nd.get("id", ""))
-			by_id[nid] = nd
-			pos_by_id[nid] = _node_screen_pos(nd, sz)
-
 	var cur_id := str(_state.get("currentNodeId", "CORP_DMZ"))
 	var def_id := str(_state.get("defenderNodeId", ""))
 	var decoy_id := str(_state.get("decoyNodeId", ""))
-	var cur_node: Dictionary = by_id.get(cur_id, {})
-	var cur_nbrs: Variant = cur_node.get("neighbors", [])
+	var sig := "%s|%s|%s|%d" % [cur_id, def_id, decoy_id, int(_state.get("turn", 1))]
+	if sig == _last_sig:
+		return
+	_last_sig = sig
 
-	# Draw edges
-	var drawn_edges: Dictionary = {}
+	_graph_edit.clear_connections()
+	for ch in _graph_edit.get_children():
+		if ch is GraphNode:
+			_graph_edit.remove_child(ch)
+			ch.queue_free()
+
+	var nodes: Array = nodes_v as Array
+	var cur_nbrs: Array = []
 	for n_v: Variant in nodes:
-		if typeof(n_v) != TYPE_DICTIONARY:
-			continue
-		var nd: Dictionary = n_v as Dictionary
-		var a := str(nd.get("id", ""))
-		var pa: Vector2 = pos_by_id.get(a, Vector2.ZERO)
-		var nbrs: Variant = nd.get("neighbors", [])
-		if typeof(nbrs) != TYPE_ARRAY:
-			continue
-		for b_v: Variant in (nbrs as Array):
-			var b := str(b_v)
-			var key := ("%s|%s" % [a, b]) if a < b else ("%s|%s" % [b, a])
-			if drawn_edges.has(key) or not pos_by_id.has(b):
-				continue
-			drawn_edges[key] = true
-			var pb: Vector2 = pos_by_id[b]
-			var active_edge := (a == cur_id or b == cur_id)
-			var col := Color(0.22, 0.85, 0.72, 0.75) if active_edge else Color(0.14, 0.36, 0.32, 0.55)
-			_graph_canvas.draw_line(pa, pb, col, 2.2 if active_edge else 1.4, true)
+		if typeof(n_v) == TYPE_DICTIONARY and str((n_v as Dictionary).get("id", "")) == cur_id:
+			var nb_v: Variant = (n_v as Dictionary).get("neighbors", [])
+			if typeof(nb_v) == TYPE_ARRAY:
+				cur_nbrs = nb_v as Array
+			break
 
-	# Draw nodes
-	var font := ThemeDB.fallback_font
 	for n_v: Variant in nodes:
 		if typeof(n_v) != TYPE_DICTIONARY:
 			continue
@@ -245,59 +217,65 @@ func _draw_graph() -> void:
 		var lbl := str(nd.get("label", nid))
 		var role := str(nd.get("role", ""))
 		var comp := bool(nd.get("compromised", false))
-		var p: Vector2 = pos_by_id.get(nid, Vector2.ZERO)
-		var reachable := typeof(cur_nbrs) == TYPE_ARRAY and (cur_nbrs as Array).has(nid)
+		var reachable := cur_nbrs.has(nid)
 
-		var fill := Color(0.06, 0.14, 0.16, 1.0)
-		var border := Color(0.28, 0.62, 0.56, 0.9)
-		if role == "CORE":
-			fill = Color(0.16, 0.12, 0.04, 1.0)
-			border = Color(1.0, 0.82, 0.25, 1.0)
-		if comp:
-			fill = Color(0.05, 0.24, 0.15, 1.0)
-			border = Color(0.24, 0.98, 0.60, 1.0)
+		var gn := GraphNode.new()
+		gn.name = nid
+		gn.title = lbl
+		gn.draggable = false
+		gn.position_offset = Vector2(float(nd.get("x", 0.5)) * 450.0, float(nd.get("y", 0.5)) * 210.0)
+
+		var status_lbl := Label.new()
+		var tags: Array[String] = []
 		if nid == cur_id:
-			fill = Color(0.08, 0.34, 0.38, 1.0)
-			border = Color(0.35, 0.96, 1.0, 1.0)
-
-		if reachable or _decoy_targeting:
-			var pulse := 0.55 + 0.45 * sin(_anim_t * 5.0)
-			var ring_col := Color(1.0, 0.82, 0.25, pulse) if _decoy_targeting else Color(0.32, 0.96, 0.88, pulse)
-			_graph_canvas.draw_arc(p, 25.0, 0.0, TAU, 28, ring_col, 2.0, true)
-
-		_graph_canvas.draw_circle(p, 19.0, fill)
-		_graph_canvas.draw_arc(p, 19.0, 0.0, TAU, 28, border, 2.2, true)
-
+			tags.append("YOU")
+		elif reachable:
+			tags.append("PIVOT")
 		if nid == def_id:
-			var dpulse := 0.65 + 0.35 * sin(_anim_t * 8.0)
-			_graph_canvas.draw_arc(p, 29.0, 0.0, TAU, 28, Color(1.0, 0.24, 0.28, dpulse), 2.5, true)
-			_graph_canvas.draw_string(font, p + Vector2(-16, -24), "[SOC]", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1.0, 0.35, 0.38))
-
+			tags.append("SOC")
 		if nid == decoy_id:
-			_graph_canvas.draw_string(font, p + Vector2(-20, 34), "[DECOY]", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(1.0, 0.82, 0.25))
+			tags.append("DECOY")
+		if comp and nid != cur_id:
+			tags.append("OWNED")
+		status_lbl.text = role if tags.is_empty() else ("%s • %s" % [role, " ".join(tags)])
+		gn.add_child(status_lbl)
 
-		_graph_canvas.draw_string(font, p + Vector2(-46, 32 if nid != decoy_id else 45), lbl, HORIZONTAL_ALIGNMENT_CENTER, 92, 11, Color(0.88, 0.96, 0.92))
+		var port_col := Color(0.35, 0.96, 1.0) if nid == cur_id else (Color(1.0, 0.30, 0.35) if nid == def_id else (Color(0.24, 0.98, 0.60) if comp else Color(0.42, 0.72, 0.66)))
+		gn.set_slot(0, true, 0, port_col, true, 0, port_col)
+		var gsb := StyleBoxFlat.new()
+		gsb.bg_color = Color(0.06, 0.24, 0.28, 0.95) if nid == cur_id else (Color(0.05, 0.18, 0.12, 0.95) if comp else Color(0.03, 0.08, 0.11, 0.95))
+		gsb.border_color = port_col
+		gsb.set_border_width_all(2)
+		gsb.set_corner_radius_all(4)
+		gsb.set_content_margin_all(6)
+		gn.add_theme_stylebox_override("panel", gsb)
+		_graph_edit.add_child(gn)
 
-func _on_graph_input(event: InputEvent) -> void:
-	if not (event is InputEventMouseButton):
-		return
-	var mb := event as InputEventMouseButton
-	if not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
-		return
-	var nodes_v: Variant = _state.get("nodes", [])
-	if typeof(nodes_v) != TYPE_ARRAY:
-		return
-	var sz := _graph_canvas.size
-	for n_v: Variant in (nodes_v as Array):
+	var drawn: Dictionary = {}
+	for n_v: Variant in nodes:
 		if typeof(n_v) != TYPE_DICTIONARY:
 			continue
 		var nd: Dictionary = n_v as Dictionary
-		var nid := str(nd.get("id", ""))
-		var p := _node_screen_pos(nd, sz)
-		if mb.position.distance_to(p) <= 28.0:
-			if _decoy_targeting:
-				_decoy_targeting = false
-				action_requested.emit("DECOY", nid)
-			else:
-				action_requested.emit("PIVOT", nid)
-			return
+		var a := str(nd.get("id", ""))
+		var nbrs: Variant = nd.get("neighbors", [])
+		if typeof(nbrs) != TYPE_ARRAY:
+			continue
+		for b_v: Variant in (nbrs as Array):
+			var b := str(b_v)
+			var key := ("%s|%s" % [a, b]) if a < b else ("%s|%s" % [b, a])
+			if drawn.has(key):
+				continue
+			drawn[key] = true
+			_graph_edit.connect_node(a, 0, b, 0)
+
+func _on_graph_node_selected(node: Node) -> void:
+	if node == null:
+		return
+	var nid := str(node.name)
+	if nid.is_empty():
+		return
+	if _decoy_targeting:
+		_decoy_targeting = false
+		action_requested.emit("DECOY", nid)
+	else:
+		action_requested.emit("PIVOT", nid)

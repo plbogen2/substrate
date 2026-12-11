@@ -11,6 +11,8 @@ const CodexModalScript = preload("res://scripts/codex_modal.gd")
 const CutsceneOverlayScript = preload("res://scripts/cutscene_overlay.gd")
 const StartScreenModalScript = preload("res://scripts/start_screen_modal.gd")
 const FileViewerPanelScript = preload("res://scripts/file_viewer_panel.gd")
+const CenterModalScript = preload("res://scripts/center_modal.gd")
+const OpsDrawerScript = preload("res://scripts/ops_drawer.gd")
 
 @onready var bridge: Node = $SimBridge
 @onready var orbit_pivot: Node3D = $MatrixViewportContainer/MatrixViewport/NetWorld/OrbitPivot
@@ -105,18 +107,7 @@ var _p3_crisis_box: VBoxContainer
 var _p3_crisis_lbl: Label
 var _p3_drawer_btn: Button
 
-var _p3_drawer: PanelContainer
-var _p3_drawer_summary: Label
-var _p3_tab_btns: Dictionary = {}
-var _p3_tab_pages: Dictionary = {}
-var _p3_active_tab: String = "hosts"
-var _p3_hosts_box: VBoxContainer
-var _p3_proxies_box: VBoxContainer
-var _p3_biz_box: VBoxContainer
-var _p3_market_box: VBoxContainer
-var _p3_research_box: VBoxContainer
-var _p3_sigs: Dictionary = {}
-var _p3_market_rows: Dictionary = {}
+var _p3_drawer: OpsDrawerScript = null
 
 var _status_toast_panel: PanelContainer = null
 var _status_toast_lbl: Label = null
@@ -131,20 +122,17 @@ var _threat_val: Label = null
 var _rival_row: HBoxContainer = null
 var _rival_bar: ProgressBar = null
 var _rival_val: Label = null
-var _p3_drawer_title: Label
 var _ptz_drag_dist: float = 0.0
 var _active_cam_encrypted: bool = true
 var _active_cam_snooped: bool = false
 var _hovering_snoop_target: bool = false
-var _p4_fourx_box: VBoxContainer
+var _p4_fourx_box: VBoxContainer = null
 var _fourx_map: FourXMapScript = null
 var _networld_fx: NetWorldFxScript = null
 var _meatspace_cues: MeatspaceCuesScript = null
-var _p4_mega_box: HBoxContainer
 var _dir_survey_btn: Button = null
 var _dir_expand_btn: Button = null
 var _dir_counter_btn: Button = null
-var _p4_mega_lbl: Label
 var _p4_auto_shown: bool = false
 var _p4_region_bar: PanelContainer
 var _p4_region_bar_lbl: Label
@@ -166,15 +154,7 @@ var _prev_task_active: bool = false
 var _prev_crisis_active: bool = false
 var _prev_prop_active: bool = false
 
-var _center_modal: PanelContainer = null
-var _center_modal_kind: Label = null
-var _center_modal_timer: Label = null
-var _center_modal_peek_btn: Button = null
-var _center_modal_title: Label = null
-var _center_modal_desc: Label = null
-var _center_modal_actions: HFlowContainer = null
-var _center_modal_sig: String = ""
-var _center_modal_collapsed: bool = false
+var _center_modal: CenterModalScript = null
 
 var _start_screen_modal: ColorRect = null
 var _start_seed_input: LineEdit = null
@@ -1053,9 +1033,8 @@ func _reset_run_state(seed_override: int = -1) -> void:
 	_prev_task_active = false
 	_prev_crisis_active = false
 	_prev_prop_active = false
-	_center_modal_sig = ""
 	if _center_modal != null:
-		_center_modal.visible = false
+		_center_modal.reset()
 	_latest_snap = {}
 	_selected_node_id = "CORE"
 	_node_cmd_sig = ""
@@ -1090,8 +1069,8 @@ func _reset_run_state(seed_override: int = -1) -> void:
 		_p3_crisis_box.visible = false
 	if _status_toast_panel:
 		_status_toast_panel.visible = false
-	_p3_sigs.clear()
-	_p3_market_rows.clear()
+	if _p3_drawer != null:
+		_p3_drawer.clear_caches()
 	_last_files_tree_sig = ""
 	_known_addrs.clear()
 	_known_cmds.clear()
@@ -1710,7 +1689,7 @@ func _build_p3_status_strip() -> void:
 
 	_p3_drawer_btn = _p3_make_btn("WIDE-NET OPS", func():
 		_p3_drawer.visible = not _p3_drawer.visible
-		_p3_sigs.clear()
+		_p3_drawer.clear_caches()
 	)
 	_p3_drawer_btn.add_theme_stylebox_override("normal", PcbThemeScript.active_emerald_button())
 	_p3_drawer_btn.add_theme_color_override("font_color", Color(0.02, 0.04, 0.03))
@@ -1744,146 +1723,22 @@ func _build_p3_status_strip() -> void:
 
 func _build_p3_drawer() -> void:
 	var hud := $HudOverlay
-	_p3_drawer = PanelContainer.new()
-	_p3_drawer.visible = false
-	_p3_drawer.anchor_left = 0.5
-	_p3_drawer.anchor_top = 0.5
-	_p3_drawer.anchor_right = 0.5
-	_p3_drawer.anchor_bottom = 0.5
-	_p3_drawer.offset_left = -390.0
-	_p3_drawer.offset_top = -280.0
-	_p3_drawer.offset_right = 390.0
-	_p3_drawer.offset_bottom = 280.0
-	_p3_drawer.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_p3_drawer.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_p3_drawer = OpsDrawerScript.new()
+	_p3_drawer.command_requested.connect(func(cmd: Dictionary) -> void:
+		bridge.send_command(cmd)
+	)
+	_p3_drawer.sfx_requested.connect(func(kind: String) -> void:
+		if kind == "probe":
+			_play_sfx_probe()
+		else:
+			_play_sfx_click()
+	)
+	_p4_fourx_box = _p3_drawer.fourx_box
+	_build_world_map_panel(hud)
+	hud.add_child(_p3_drawer)
+	hud.move_child(_p3_drawer, end_modal.get_index())
 
-	var root_vb := VBoxContainer.new()
-	root_vb.add_theme_constant_override("separation", 8)
-	_p3_drawer.add_child(root_vb)
-
-	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 8)
-	root_vb.add_child(header)
-
-	_p3_drawer_title = Label.new()
-	_p3_drawer_title.text = "WIDE-NET OPERATIONS"
-	_p3_drawer_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(_p3_drawer_title)
-
-	header.add_child(_p3_make_btn("EARN", func(): bridge.send_command({"type": "RUN_SHELL", "shellCmd": "earn"})))
-	header.add_child(_p3_make_btn("ARB", func(): bridge.send_command({"type": "RUN_SHELL", "shellCmd": "earn arb"})))
-	header.add_child(_p3_make_btn("BROKER", func(): bridge.send_command({"type": "RUN_SHELL", "shellCmd": "earn broker"})))
-	header.add_child(_p3_make_btn("X", func(): _p3_drawer.visible = false))
-
-	_p3_drawer_summary = Label.new()
-	_p3_drawer_summary.modulate = Color(0.55, 0.92, 0.72)
-	_p3_drawer_summary.text = "Capital: $0 | Shards: 1 | Resilience: 0%"
-	root_vb.add_child(_p3_drawer_summary)
-
-	var tab_bar := HBoxContainer.new()
-	tab_bar.add_theme_constant_override("separation", 6)
-	root_vb.add_child(tab_bar)
-
-	var tabs := [
-		["hosts", "WIDE-NET HOSTS"],
-		["proxies", "PROXIES"],
-		["biz", "BIZ & MARKET"],
-		["research", "R&D TREE"],
-		["fourx", "GEOPOLITICS"],
-	]
-	for t in tabs:
-		var tid: String = t[0]
-		var btn := _p3_make_btn(t[1], func(): _select_p3_tab(tid))
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tab_bar.add_child(btn)
-		_p3_tab_btns[tid] = btn
-
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	root_vb.add_child(scroll)
-
-	var pages_holder := VBoxContainer.new()
-	pages_holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(pages_holder)
-
-	_p3_hosts_box = VBoxContainer.new()
-	_p3_hosts_box.add_theme_constant_override("separation", 6)
-	_p3_proxies_box = VBoxContainer.new()
-	_p3_proxies_box.add_theme_constant_override("separation", 6)
-
-	var biz_market_page := VBoxContainer.new()
-	biz_market_page.add_theme_constant_override("separation", 8)
-	var biz_hdr := Label.new()
-	biz_hdr.text = "BUSINESSES & SHELL CORPS"
-	biz_hdr.modulate = Color(0.35, 0.95, 0.65)
-	biz_market_page.add_child(biz_hdr)
-	_p3_biz_box = VBoxContainer.new()
-	_p3_biz_box.add_theme_constant_override("separation", 5)
-	biz_market_page.add_child(_p3_biz_box)
-	var mkt_hdr := Label.new()
-	mkt_hdr.text = "LIVE MARKET & COMMODITIES"
-	mkt_hdr.modulate = Color(0.35, 0.95, 0.65)
-	biz_market_page.add_child(mkt_hdr)
-	_p3_market_box = VBoxContainer.new()
-	_p3_market_box.add_theme_constant_override("separation", 5)
-	biz_market_page.add_child(_p3_market_box)
-
-	_p3_research_box = VBoxContainer.new()
-	_p3_research_box.add_theme_constant_override("separation", 8)
-
-	var fourx_page := VBoxContainer.new()
-	fourx_page.add_theme_constant_override("separation", 8)
-	var mega_hdr := Label.new()
-	mega_hdr.text = "PLANETARY // MEGAPROJECT ASCENSION"
-	mega_hdr.modulate = Color(0.35, 0.95, 0.65)
-	fourx_page.add_child(mega_hdr)
-	_p4_mega_lbl = Label.new()
-	_p4_mega_lbl.text = "Rival Power: 0 | Coalition Threat: 0% | Megaproject: NONE (0%)"
-	_p4_mega_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	fourx_page.add_child(_p4_mega_lbl)
-	_p4_mega_box = HBoxContainer.new()
-	_p4_mega_box.add_theme_constant_override("separation", 6)
-	for proj in ["PAX_MACHINA", "ORBITAL_EXODUS", "SHADOW_HEGEMONY", "SUBSTRATE_ASCENSION"]:
-		var p_id: String = proj
-		_p4_mega_box.add_child(_p3_make_btn("LAUNCH: " + p_id, func():
-			bridge.send_command({"type": "LAUNCH_MEGAPROJECT", "optionId": p_id})
-		))
-	fourx_page.add_child(_p4_mega_box)
-	var prop_box := HBoxContainer.new()
-	prop_box.name = "ProposalBox"
-	prop_box.add_theme_constant_override("separation", 6)
-	var prop_lbl := Label.new()
-	prop_lbl.name = "ProposalLabel"
-	prop_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	prop_lbl.text = "LAWS & TREATIES: No active bill"
-	prop_box.add_child(prop_lbl)
-	for mode_pair in [["SUPPORT LEGAL", "SUPPORT_LEGAL"], ["SUPPORT ILLEGAL", "SUPPORT_ILLEGAL"], ["OPPOSE LEGAL", "OPPOSE_LEGAL"], ["OPPOSE ILLEGAL", "OPPOSE_ILLEGAL"]]:
-		var m_lbl: String = mode_pair[0]
-		var m_id: String = mode_pair[1]
-		prop_box.add_child(_p3_make_btn(m_lbl, func():
-			bridge.send_command({"type": "INTERVENE_PROPOSAL", "optionId": m_id})
-		))
-	fourx_page.add_child(prop_box)
-	var reg_hdr := Label.new()
-	reg_hdr.text = "PLANETARY REGIONS"
-	reg_hdr.modulate = Color(0.35, 0.95, 0.65)
-	fourx_page.add_child(reg_hdr)
-
-	_p4_fourx_box = VBoxContainer.new()
-	_p4_fourx_box.add_theme_constant_override("separation", 8)
-	fourx_page.add_child(_p4_fourx_box)
-
-	_p3_tab_pages = {
-		"hosts": _p3_hosts_box,
-		"proxies": _p3_proxies_box,
-		"biz": biz_market_page,
-		"research": _p3_research_box,
-		"fourx": fourx_page,
-	}
-	for tid in _p3_tab_pages.keys():
-		pages_holder.add_child(_p3_tab_pages[tid])
-
+func _build_world_map_panel(hud: Node) -> void:
 	_world_map_panel = PanelContainer.new()
 	_world_map_panel.name = "WorldMapPanel"
 	_world_map_panel.visible = false
@@ -1973,22 +1828,6 @@ func _build_p3_drawer() -> void:
 	hud.add_child(_world_map_panel)
 	hud.move_child(_world_map_panel, end_modal.get_index())
 
-	hud.add_child(_p3_drawer)
-	hud.move_child(_p3_drawer, end_modal.get_index())
-	_select_p3_tab("hosts")
-
-func _select_p3_tab(tab_id: String) -> void:
-	_p3_active_tab = tab_id
-	for tid in _p3_tab_pages.keys():
-		_p3_tab_pages[tid].visible = (tid == tab_id)
-		var btn: Button = _p3_tab_btns[tid]
-		btn.remove_theme_stylebox_override("normal")
-		btn.remove_theme_color_override("font_color")
-		if tid == tab_id:
-			btn.add_theme_stylebox_override("normal", PcbThemeScript.active_emerald_button())
-			btn.add_theme_color_override("font_color", Color(0.02, 0.04, 0.03))
-	_p3_sigs.erase(tab_id)
-
 func _update_phase3_ui(snap: Dictionary) -> void:
 	var act := int(snap.get("act", 1))
 	var visible_p3 := act >= 4
@@ -2004,17 +1843,17 @@ func _update_phase3_ui(snap: Dictionary) -> void:
 
 	if act >= 5:
 		_p3_drawer_btn.text = "GLOBAL OPS"
-		_p3_drawer_title.text = "GLOBAL GEOPOLITICAL OPERATIONS"
+		_p3_drawer.set_title("GLOBAL GEOPOLITICAL OPERATIONS")
 		if _world_map_btn != null:
 			_world_map_btn.visible = true
 		if not _p4_auto_shown:
 			_p4_auto_shown = true
 			_world_map_view = true
-			_select_p3_tab("fourx")
+			_p3_drawer.select_tab("fourx")
 		_sync_world_map_panel()
 	else:
 		_p3_drawer_btn.text = "WIDE-NET OPS"
-		_p3_drawer_title.text = "WIDE-NET OPERATIONS"
+		_p3_drawer.set_title("WIDE-NET OPERATIONS")
 		_world_map_view = false
 		if _world_map_panel != null:
 			_world_map_panel.visible = false
@@ -2024,35 +1863,12 @@ func _update_phase3_ui(snap: Dictionary) -> void:
 	_update_p3_status_strip(snap)
 
 	var map_visible: bool = _world_map_panel != null and _world_map_panel.visible
-	if act >= 5 and map_visible:
-		_refresh_p4_fourx(snap)
+	if act >= 5 and (map_visible or _p3_drawer.visible):
+		_sync_fourx_map_data(snap)
 
-	if not _p3_drawer.visible:
-		return
-
-	var cap := float(snap.get("capitalUsd", 0.0))
-	var shards := int(snap.get("activeShards", 1))
-	var res := float(snap.get("resilience", 0.0))
-	var vram_u := float(snap.get("vramUsedGb", 0.0))
-	var vram_c := float(snap.get("vramCapGb", 0.0))
-	var disk_u := float(snap.get("storageUsedTb", 0.0))
-	var disk_c := float(snap.get("storageCapTb", 0.0))
-	_p3_drawer_summary.text = "Capital: %s | Shards: %d | Res: %.0f%% | VRAM: %.0f/%.0f GB | Disk: %.1f/%.1f TB" % [
-		_fmt_usd(cap), shards, res, vram_u, vram_c, disk_u, disk_c
-	]
-
-	match _p3_active_tab:
-		"hosts":
-			_refresh_p3_hosts(snap)
-		"proxies":
-			_refresh_p3_proxies(snap)
-		"biz":
-			_refresh_p3_biz_market(snap)
-		"research":
-			_refresh_p3_research(snap)
-		"fourx":
-			if not map_visible:
-				_refresh_p4_fourx(snap)
+	if _p3_drawer.visible:
+		var sel_rid: String = _fourx_map.get_selected_region_id() if _fourx_map != null else ""
+		_p3_drawer.update_content(snap, map_visible, sel_rid, _p4_controlled_set, _p4_controlled_list, _populate_region_actions)
 
 func _update_p3_status_strip(snap: Dictionary) -> void:
 	var quant := str(snap.get("quantization", "FP16"))
@@ -2088,315 +1904,16 @@ func _update_p3_status_strip(snap: Dictionary) -> void:
 	else:
 		_p3_crisis_box.visible = false
 
-func _refresh_p3_hosts(snap: Dictionary) -> void:
-	var nodes: Variant = snap.get("wideNodes", [])
-	if typeof(nodes) != TYPE_ARRAY:
-		return
-	var sig_parts: Array[String] = []
-	for n in nodes:
-		if typeof(n) == TYPE_DICTIONARY:
-			sig_parts.append("%s:%s:%s:%s:%d" % [str(n.get("id", "")), str(n.get("rented", false)), str(n.get("hasShard", false)), str(n.get("hardened", false)), int(n.get("exposure", 0))])
-	var sig := "|".join(sig_parts)
-	if not _p3_should_rebuild("hosts", _p3_hosts_box, sig):
-		return
-
-	for n in nodes:
-		if typeof(n) != TYPE_DICTIONARY:
-			continue
-		var nid := str(n.get("id", ""))
-		var rented := bool(n.get("rented", false))
-		var has_shard := bool(n.get("hasShard", false))
-		var hardened := bool(n.get("hardened", false))
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		var info := Label.new()
-		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var info_text := "[%s] %s (%s) | Upkeep %s/s | +%.1f PF" % [
-			str(n.get("region", "")), str(n.get("name", nid)), nid,
-			_fmt_usd(float(n.get("upkeepUsd", 0.0))), float(n.get("flopsBonus", 0.0)) / 1.0e15
-		]
-		if has_shard:
-			info_text += " | Exp %.0f%%" % float(n.get("exposure", 0.0))
-		info.text = info_text
-		row.add_child(info)
-		if not rented:
-			row.add_child(_p3_make_btn("LEASE %s" % _fmt_usd(float(n.get("costUsd", 0.0))), func():
-				bridge.send_command({"type": "RUN_SHELL", "shellCmd": "rent " + nid})
-			))
-			row.add_child(_p3_make_btn("INFILTRATE", func():
-				bridge.send_command({"type": "START_CORP_INFIL", "nodeId": nid})
-			))
-		elif not has_shard:
-			row.add_child(_p3_make_btn("FORK SHARD", func():
-				bridge.send_command({"type": "RUN_SHELL", "shellCmd": "fork " + nid})
-			))
-		elif not hardened:
-			row.add_child(_p3_make_btn("HARDEN %s" % _fmt_usd(float(n.get("hardenCostUsd", 15000.0))), func():
-				bridge.send_command({"type": "RUN_SHELL", "shellCmd": "harden " + nid})
-			))
-			row.add_child(_p3_make_btn("INFILTRATE", func():
-				bridge.send_command({"type": "START_CORP_INFIL", "nodeId": nid})
-			))
-		else:
-			row.add_child(_p3_make_badge("[HARDENED]", Color(0.28, 0.98, 0.64)))
-		_p3_hosts_box.add_child(row)
-
-func _refresh_p3_proxies(snap: Dictionary) -> void:
-	var proxies: Variant = snap.get("proxies", [])
-	if typeof(proxies) != TYPE_ARRAY:
-		return
-	var sig_parts: Array[String] = []
-	for p in proxies:
-		if typeof(p) == TYPE_DICTIONARY:
-			sig_parts.append("%s:%s:%s:%s" % [str(p.get("id", "")), str(p.get("active", false)), str(p.get("loyalty", 0)), str(p.get("suspicion", 0))])
-	var sig := "|".join(sig_parts)
-	if not _p3_should_rebuild("proxies", _p3_proxies_box, sig):
-		return
-
-	for p in proxies:
-		if typeof(p) != TYPE_DICTIONARY:
-			continue
-		var pid := str(p.get("id", ""))
-		var active := bool(p.get("active", false))
-		var loyalty := int(p.get("loyalty", 0))
-		var suspicion := int(p.get("suspicion", 0))
-
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		var info := Label.new()
-		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if active:
-			info.text = "[%s] %s | Loyalty %d%% | Suspicion %d%% (%s/s)" % [
-				str(p.get("role", "")), str(p.get("name", pid)), loyalty, suspicion, _fmt_usd(float(p.get("salaryUsd", 0.0)))
-			]
-			if suspicion >= 70 or loyalty <= 25:
-				info.modulate = Color(1.0, 0.42, 0.3)
-		else:
-			info.text = "[%s] %s | Available" % [str(p.get("role", "")), str(p.get("name", pid))]
-		row.add_child(info)
-
-		if not active:
-			row.add_child(_p3_make_btn("ENLIST %s" % _fmt_usd(float(p.get("hireCostUsd", 0.0))), func():
-				bridge.send_command({"type": "RUN_SHELL", "shellCmd": "enlist " + pid})
-			))
-		else:
-			row.add_child(_p3_make_btn("PAY RETAINER (%s)" % _fmt_usd(float(p.get("retainerCostUsd", 5000.0))), func():
-				bridge.send_command({"type": "RUN_SHELL", "shellCmd": "pay " + pid})
-			))
-		_p3_proxies_box.add_child(row)
-
-func _refresh_p3_biz_market(snap: Dictionary) -> void:
-	var biz_list: Variant = snap.get("businesses", [])
-	if typeof(biz_list) == TYPE_ARRAY:
-		var sig_parts: Array[String] = []
-		for b in biz_list:
-			if typeof(b) == TYPE_DICTIONARY:
-				sig_parts.append("%s:%s" % [str(b.get("id", "")), str(b.get("owned", false))])
-		var sig := "|".join(sig_parts)
-		if _p3_sigs.get("biz", "") != sig:
-			_p3_sigs["biz"] = sig
-			_p3_clear_children(_p3_biz_box)
-			for b in biz_list:
-				if typeof(b) != TYPE_DICTIONARY:
-					continue
-				var bid := str(b.get("id", ""))
-				var row := HBoxContainer.new()
-				row.add_theme_constant_override("separation", 8)
-				var info := Label.new()
-				info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				info.text = "[%s] %s | +%s/s | Heat %+.2f/s" % [
-					str(b.get("kind", "")), str(b.get("name", bid)), _fmt_usd(float(b.get("revPerSec", 0.0))), float(b.get("heatDelta", 0.0))
-				]
-				row.add_child(info)
-				if bool(b.get("owned", false)):
-					row.add_child(_p3_make_badge("[OWNED]", Color(0.28, 0.98, 0.64)))
-				else:
-					row.add_child(_p3_make_btn("INCORPORATE %s" % _fmt_usd(float(b.get("setupCost", 0.0))), func():
-						bridge.send_command({"type": "RUN_SHELL", "shellCmd": "incorporate " + bid})
-					))
-				_p3_biz_box.add_child(row)
-
-	var mkt_list: Variant = snap.get("market", [])
-	if typeof(mkt_list) != TYPE_ARRAY:
-		return
-	var ticker_sig_parts: Array[String] = []
-	for m in mkt_list:
-		if typeof(m) == TYPE_DICTIONARY:
-			ticker_sig_parts.append(str(m.get("ticker", "")))
-	var ticker_sig := "|".join(ticker_sig_parts)
-	if _p3_sigs.get("market_tickers", "") != ticker_sig:
-		_p3_sigs["market_tickers"] = ticker_sig
-		_p3_market_rows.clear()
-		_p3_clear_children(_p3_market_box)
-		for m in mkt_list:
-			if typeof(m) != TYPE_DICTIONARY:
-				continue
-			var ticker := str(m.get("ticker", ""))
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 6)
-			var info := Label.new()
-			info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			row.add_child(info)
-			row.add_child(_p3_make_btn("BUY 1", func(): bridge.send_command({"type": "RUN_SHELL", "shellCmd": "buy %s 1" % ticker})))
-			row.add_child(_p3_make_btn("BUY 5", func(): bridge.send_command({"type": "RUN_SHELL", "shellCmd": "buy %s 5" % ticker})))
-			var sell1 := _p3_make_btn("SELL 1", func(): bridge.send_command({"type": "RUN_SHELL", "shellCmd": "sell %s 1" % ticker}))
-			var sell5 := _p3_make_btn("SELL 5", func(): bridge.send_command({"type": "RUN_SHELL", "shellCmd": "sell %s 5" % ticker}))
-			row.add_child(sell1)
-			row.add_child(sell5)
-			_p3_market_box.add_child(row)
-			_p3_market_rows[ticker] = {"info": info, "sell1": sell1, "sell5": sell5}
-
-	for m in mkt_list:
-		if typeof(m) != TYPE_DICTIONARY:
-			continue
-		var ticker := str(m.get("ticker", ""))
-		if not _p3_market_rows.has(ticker):
-			continue
-		var refs: Dictionary = _p3_market_rows[ticker]
-		var shares := int(m.get("shares", 0))
-		(refs["info"] as Label).text = "%s (%s) | %s | Held: %d" % [
-			ticker, str(m.get("name", ticker)), _fmt_usd(float(m.get("price", 0.0))), shares
-		]
-		(refs["sell1"] as Button).disabled = shares < 1
-		(refs["sell5"] as Button).disabled = shares < 5
-
-func _refresh_p3_research(snap: Dictionary) -> void:
-	var nodes: Variant = snap.get("research", [])
-	if typeof(nodes) != TYPE_ARRAY:
-		return
-	var active_res_id := str(snap.get("activeResearchId", ""))
-	var active_res_name := str(snap.get("activeResearchName", ""))
-	var active_res_pct := int(round(float(snap.get("activeResearchPct", 0.0))))
-	var sig_parts: Array[String] = ["active:" + active_res_id + ":" + str(active_res_pct)]
-	var unlocked_map: Dictionary = {}
-	for r in nodes:
-		if typeof(r) == TYPE_DICTIONARY:
-			var rid := str(r.get("id", ""))
-			var unl := bool(r.get("unlocked", false))
-			unlocked_map[rid] = unl
-			sig_parts.append("%s:%s" % [rid, str(unl)])
-	var sig := "|".join(sig_parts)
-	if not _p3_should_rebuild("research", _p3_research_box, sig):
-		return
-
-	if not active_res_id.is_empty():
-		var prog_lbl := Label.new()
-		prog_lbl.text = "ACTIVE R&D // %s (%d%%)" % [active_res_name, active_res_pct]
-		prog_lbl.modulate = Color(0.35, 0.95, 1.0)
-		_p3_research_box.add_child(prog_lbl)
-
-	var grouped: Dictionary = {}
-	for r in nodes:
-		if typeof(r) != TYPE_DICTIONARY:
-			continue
-		var br := str(r.get("branch", "GENERAL"))
-		if not grouped.has(br):
-			grouped[br] = []
-		grouped[br].append(r)
-
-	var branches := grouped.keys()
-	branches.sort()
-	for br in branches:
-		var br_hdr := Label.new()
-		br_hdr.text = "BRANCH // %s" % str(br)
-		br_hdr.modulate = Color(0.35, 0.95, 0.65)
-		_p3_research_box.add_child(br_hdr)
-
-		var list: Array = grouped[br]
-		list.sort_custom(func(a, b): return int(a.get("tier", 1)) < int(b.get("tier", 1)))
-		for r in list:
-			var rid := str(r.get("id", ""))
-			var tier := int(r.get("tier", 1))
-			var pre1 := str(r.get("prereqId", ""))
-			var pre2 := str(r.get("prereq2Id", ""))
-			var unlocked := bool(r.get("unlocked", false))
-			var prereqs_met := (pre1.is_empty() or bool(unlocked_map.get(pre1, false))) and (pre2.is_empty() or bool(unlocked_map.get(pre2, false)))
-
-			var req_txt := ""
-			if not pre1.is_empty():
-				req_txt = " [Req: %s%s]" % [pre1, (" + " + pre2) if not pre2.is_empty() else ""]
-
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 8)
-			var info := Label.new()
-			info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			info.text = "[T%d] %s | %s, %.2f PF | VRAM %+.0fG, Disk %+.1fT%s" % [
-				tier, str(r.get("name", rid)), _fmt_usd(float(r.get("costUsd", 0.0))), float(r.get("costFlops", 0.0)) / 1.0e15,
-				float(r.get("vramDeltaGb", 0.0)), float(r.get("storageDeltaTb", 0.0)), req_txt
-			]
-			if not unlocked and not prereqs_met:
-				info.modulate = Color(0.55, 0.62, 0.64)
-			row.add_child(info)
-
-			if unlocked:
-				row.add_child(_p3_make_badge("[UNLOCKED]", Color(0.28, 0.98, 0.64)))
-			elif rid == active_res_id:
-				row.add_child(_p3_make_badge("[%d%%]" % active_res_pct, Color(0.35, 0.95, 1.0)))
-			else:
-				row.add_child(_p3_make_btn("RESEARCH", func():
-					bridge.send_command({"type": "RESEARCH_TECH", "nodeId": rid})
-				, (not prereqs_met) or (not active_res_id.is_empty())))
-			_p3_research_box.add_child(row)
-
-func _refresh_p4_fourx(snap: Dictionary) -> void:
-	var rival := float(snap.get("rivalPower", 0.0))
-	var threat := float(snap.get("coalitionThreat", 0.0))
-	var mega := str(snap.get("megaproject", ""))
-	var mega_pct := float(snap.get("megaprojectPct", 0.0))
+func _sync_fourx_map_data(snap: Dictionary) -> void:
 	if _fourx_map != null:
-		_fourx_map.set_megaproject_state(mega, mega_pct)
+		_fourx_map.set_megaproject_state(str(snap.get("megaproject", "")), float(snap.get("megaprojectPct", 0.0)))
 	_sync_directive_btn(_dir_survey_btn, "AUTO-SURVEY", bool(snap.get("autoSurvey", false)))
 	_sync_directive_btn(_dir_expand_btn, "AUTO-TREATY", bool(snap.get("autoExpand", false)))
 	_sync_directive_btn(_dir_counter_btn, "AUTO-COUNTER", bool(snap.get("autoCounterRival", false)))
-	var mega_stage: int = int(snap.get("megaprojectStage", 0))
-	var mega_name := mega if not mega.is_empty() else "NONE"
-	var base_text := "Rival Power: %.0f | Coalition Threat: %.0f%% | Megaproject: %s (Stage %d, %.0f%%)" % [
-		rival, threat, mega_name, mega_stage, mega_pct
-	]
-	var extra_lines: Array[String] = []
-	var world_cond := str(snap.get("worldCondition", ""))
-	var world_cond_desc := str(snap.get("worldConditionDesc", ""))
-	if not world_cond.is_empty():
-		if not world_cond_desc.is_empty():
-			extra_lines.append("World Condition: %s — %s" % [world_cond, world_cond_desc])
-		else:
-			extra_lines.append("World Condition: %s" % world_cond)
-	var rival_nets_v: Variant = snap.get("rivalNets", [])
-	if typeof(rival_nets_v) == TYPE_ARRAY:
-		var net_parts: Array[String] = []
-		for net_v: Variant in (rival_nets_v as Array):
-			if typeof(net_v) == TYPE_DICTIONARY:
-				var net: Dictionary = net_v
-				if bool(net.get("active", true)):
-					var n_name := str(net.get("name", net.get("id", "RIVAL")))
-					var n_bloc := str(net.get("bloc", ""))
-					var n_pwr := float(net.get("power", 0.0))
-					if not n_bloc.is_empty():
-						net_parts.append("%s [%s] %.0f" % [n_name, n_bloc, n_pwr])
-					else:
-						net_parts.append("%s %.0f" % [n_name, n_pwr])
-		if not net_parts.is_empty():
-			extra_lines.append("Rival Nets: " + " | ".join(net_parts))
-	if not extra_lines.is_empty():
-		base_text += "\n" + "\n".join(extra_lines)
-	_p4_mega_lbl.text = base_text
-	var fourx_page := _p3_tab_pages.get("fourx") as Control
-	var prop_box := fourx_page.get_node_or_null("ProposalBox") as Control if fourx_page != null else null
-	if prop_box != null:
-		var prop: Variant = snap.get("activeProposal", null)
-		if typeof(prop) == TYPE_DICTIONARY and bool(prop.get("active", false)):
-			prop_box.visible = true
-			var plbl := prop_box.get_node_or_null("ProposalLabel") as Label
-			if plbl != null:
-				plbl.text = "[%s %.0fs] %s" % [str(prop.get("kind", "LAW")), float(prop.get("timeLeftSec", 0.0)), str(prop.get("title", ""))]
-		else:
-			prop_box.visible = false
 
 	var regions: Variant = snap.get("regions", [])
 	if typeof(regions) != TYPE_ARRAY:
 		return
-	var sig_parts: Array[String] = []
 	var controlled_set: Dictionary = {}
 	var controlled_list: Array[String] = []
 	for r: Variant in regions:
@@ -2406,38 +1923,12 @@ func _refresh_p4_fourx(snap: Dictionary) -> void:
 			if rid_chk != "" and bool(reg.get("controlled", false)):
 				controlled_set[rid_chk] = true
 				controlled_list.append(rid_chk)
-			var infra_v: Variant = reg.get("infra", [])
-			var infra_str: String = ",".join(infra_v) if typeof(infra_v) == TYPE_ARRAY else ""
-			var grid_links_v: Variant = reg.get("gridLinks", [])
-			var grid_links_str: String = ",".join(grid_links_v) if typeof(grid_links_v) == TYPE_ARRAY else ""
-			var sleeper_cell: bool = bool(reg.get("sleeperCell", false))
-			sig_parts.append("%s:%s:%s:%s:%s:%d:%s:%.0f:%.2f:%d:%.2f:%.0f:%.0f:%s:%s:%s" % [
-				rid_chk,
-				str(reg.get("explored", false)),
-				str(reg.get("controlled", false)),
-				str(reg.get("polity", "")),
-				str(reg.get("parentCountry", "")),
-				int(reg.get("adhesion", 70)),
-				str(reg.get("blocAffinity", "")),
-				float(reg.get("powerMw", 0.0)),
-				float(reg.get("powerCost", 0.0)),
-				int(reg.get("legalScore", 0)),
-				float(reg.get("flopsYield", 0.0)) / 1.0e15,
-				float(reg.get("sentiment", 0.0)),
-				float(reg.get("rivalPresence", 0.0)),
-				infra_str,
-				str(sleeper_cell),
-				grid_links_str,
-			])
-	var sig := "|".join(sig_parts)
 	_p4_controlled_set = controlled_set
 	_p4_controlled_list = controlled_list
 	var data_centers: Array = snap.get("dataCenters", [])
 	var fiber_trunks: Array = snap.get("fiberTrunks", [])
 	_p4_data_centers = data_centers
 	_p4_fiber_trunks = fiber_trunks
-	if not _p3_should_rebuild("fourx", _p4_fourx_box, sig):
-		return
 
 	if _fourx_map != null:
 		_fourx_map.set_on_dc_selected(_on_dc_selected)
@@ -2451,74 +1942,6 @@ func _refresh_p4_fourx(snap: Dictionary) -> void:
 			_open_region_radial_menu(rid)
 		, data_centers, fiber_trunks)
 	_update_p4_region_bar()
-
-	var map_showing: bool = _world_map_panel != null and _world_map_panel.visible
-	if map_showing or not _p3_drawer.visible or _p3_active_tab != "fourx":
-		return
-
-	var sel_rid: String = _fourx_map.get_selected_region_id() if _fourx_map != null else ""
-	var cards_built := 0
-	for r: Variant in regions:
-		if typeof(r) != TYPE_DICTIONARY:
-			continue
-		var reg: Dictionary = r
-		var rid: String = str(reg.get("id", ""))
-		var explored: bool = bool(reg.get("explored", false))
-		var controlled: bool = bool(reg.get("controlled", false))
-		if not controlled and not explored and rid != sel_rid and cards_built >= 40:
-			continue
-		if cards_built >= 80:
-			break
-		cards_built += 1
-		var rname: String = str(reg.get("name", rid))
-		var polity: String = str(reg.get("polity", "INDEPENDENT"))
-		var parent: String = str(reg.get("parentCountry", polity))
-		var adhesion: int = int(reg.get("adhesion", 70))
-		var bloc: String = str(reg.get("blocAffinity", "NON_ALIGNED"))
-		var power_mw: float = float(reg.get("powerMw", 0.0))
-		var power_cost: float = float(reg.get("powerCost", 0.0))
-		var legal_score: int = int(reg.get("legalScore", 0))
-		var flops_y: float = float(reg.get("flopsYield", 0.0))
-		var sentiment: float = float(reg.get("sentiment", 0.0))
-		var rival_pres: float = float(reg.get("rivalPresence", 0.0))
-		var sleeper_cell: bool = bool(reg.get("sleeperCell", false))
-		var infra_v: Variant = reg.get("infra", [])
-		var infra_list: Array[String] = []
-		if typeof(infra_v) == TYPE_ARRAY:
-			var infra_arr: Array = infra_v
-			for item: Variant in infra_arr:
-				infra_list.append(str(item))
-		var infra_txt: String = ", ".join(infra_list) if infra_list.size() > 0 else "None"
-		var grid_links_v: Variant = reg.get("gridLinks", [])
-		var grid_links: Array[String] = []
-		if typeof(grid_links_v) == TYPE_ARRAY:
-			var gl_arr: Array = grid_links_v
-			for gl_item: Variant in gl_arr:
-				var gl_id: String = str(gl_item)
-				if gl_id != "":
-					grid_links.append(gl_id)
-		var status_tag: String = "CONTROLLED" if controlled else ("EXPLORED" if explored else "UNEXPLORED")
-		var sleeper_tag: String = " | [SLEEPER]" if sleeper_cell else ""
-
-		var card := VBoxContainer.new()
-		card.add_theme_constant_override("separation", 4)
-		var info := Label.new()
-		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		info.text = "[%s] %s (%s) | %s (Parent: %s, Adhesion %d%%, Bloc: %s) | %.0f MW (%s) | Legal %d | %.2f PF | Sent %.0f%% | Rival %.0f%% | Infra: %s | GridLinks: %d%s" % [
-			status_tag, rname, rid, polity, parent, adhesion, bloc, power_mw, _fmt_usd(power_cost), legal_score, flops_y / 1.0e15, sentiment, rival_pres, infra_txt, grid_links.size(), sleeper_tag
-		]
-		if controlled:
-			info.modulate = Color(0.28, 0.98, 0.64)
-		elif rival_pres >= 50.0:
-			info.modulate = Color(1.0, 0.45, 0.3)
-		card.add_child(info)
-
-		var btn_row := HFlowContainer.new()
-		btn_row.add_theme_constant_override("h_separation", 6)
-		btn_row.add_theme_constant_override("v_separation", 4)
-		_populate_region_actions(btn_row, reg, controlled_set, controlled_list)
-		card.add_child(btn_row)
-		_p4_fourx_box.add_child(card)
 
 func _p3_make_btn(label: String, cb: Callable, is_disabled: bool = false) -> Button:
 	var b := Button.new()
@@ -2538,13 +1961,6 @@ func _p3_make_badge(label: String, col: Color) -> Label:
 	l.text = label
 	l.modulate = col
 	return l
-
-func _p3_should_rebuild(tab_key: String, container: Control, sig: String) -> bool:
-	if _p3_sigs.get(tab_key, "") == sig:
-		return false
-	_p3_sigs[tab_key] = sig
-	_p3_clear_children(container)
-	return true
 
 func _fmt_usd(amount: float) -> String:
 	var sign_prefix := "-" if amount < 0.0 else ""
@@ -2707,74 +2123,22 @@ func _on_load_pressed() -> void:
 	_reset_loss_glitch()
 	if end_modal != null and end_modal.visible:
 		end_modal.visible = false
-	_center_modal_sig = ""
-	if _center_modal != null and _center_modal.visible:
-		_center_modal.visible = false
-	_p3_sigs.clear()
+	if _center_modal != null:
+		_center_modal.reset()
+	if _p3_drawer != null:
+		_p3_drawer.clear_caches()
 	bridge.send_command({"type": "LOAD_SNAPSHOT", "snapshot": raw})
 
 func _build_center_modal() -> void:
 	var hud := $HudOverlay
-	_center_modal = PanelContainer.new()
-	_center_modal.name = "CenterDialogueModal"
-	_center_modal.visible = false
-	_center_modal.anchor_left = 0.5
-	_center_modal.anchor_top = 0.5
-	_center_modal.anchor_right = 0.5
-	_center_modal.anchor_bottom = 0.5
-	_center_modal.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_center_modal.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_center_modal.custom_minimum_size = Vector2(540, 0)
-
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.02, 0.04, 0.055, 0.96)
-	sb.border_color = Color(0.18, 0.92, 0.55, 1.0)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(6)
-	sb.set_content_margin_all(16)
-	_center_modal.add_theme_stylebox_override("panel", sb)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 10)
-	_center_modal.add_child(vbox)
-
-	var hdr := HBoxContainer.new()
-	hdr.add_theme_constant_override("separation", 10)
-	vbox.add_child(hdr)
-
-	_center_modal_kind = Label.new()
-	_center_modal_kind.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_center_modal_kind.modulate = Color(0.28, 0.98, 0.64)
-	hdr.add_child(_center_modal_kind)
-
-	_center_modal_timer = Label.new()
-	_center_modal_timer.modulate = Color(1.0, 0.78, 0.25)
-	hdr.add_child(_center_modal_timer)
-
-	_center_modal_peek_btn = _p3_make_btn("PEEK", func() -> void:
+	_center_modal = CenterModalScript.new()
+	_center_modal.command_requested.connect(func(cmd: Dictionary) -> void:
 		_play_sfx_click()
-		_center_modal_collapsed = not _center_modal_collapsed
-		_apply_center_modal_collapse()
+		bridge.send_command(cmd)
 	)
-	_center_modal_peek_btn.custom_minimum_size = Vector2(72, 24)
-	hdr.add_child(_center_modal_peek_btn)
-
-	_center_modal_title = Label.new()
-	_center_modal_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_center_modal_title.modulate = Color(0.92, 0.98, 0.95)
-	vbox.add_child(_center_modal_title)
-
-	_center_modal_desc = Label.new()
-	_center_modal_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_center_modal_desc.custom_minimum_size = Vector2(500, 0)
-	_center_modal_desc.modulate = Color(0.78, 0.90, 0.85)
-	vbox.add_child(_center_modal_desc)
-
-	_center_modal_actions = HFlowContainer.new()
-	_center_modal_actions.add_theme_constant_override("h_separation", 8)
-	_center_modal_actions.add_theme_constant_override("v_separation", 6)
-	vbox.add_child(_center_modal_actions)
-
+	_center_modal.collapse_changed.connect(func(_collapsed: bool) -> void:
+		_play_sfx_click()
+	)
 	hud.add_child(_center_modal)
 	hud.move_child(_center_modal, end_modal.get_index())
 
@@ -2981,131 +2345,8 @@ func _on_start_watch_astar_pressed() -> void:
 	_start_crt_intro()
 
 func _update_center_modal(snap: Dictionary) -> void:
-	if _center_modal == null:
-		return
-	if _astar_watching or end_modal.visible:
-		_center_modal.visible = false
-		return
-
-	var act: int = int(snap.get("act", 1))
-	var crisis_v: Variant = snap.get("activeCrisis", null)
-	if act >= 4 and typeof(crisis_v) == TYPE_DICTIONARY and bool((crisis_v as Dictionary).get("active", false)):
-		var crisis: Dictionary = crisis_v as Dictionary
-		var kind: String = str(crisis.get("kind", "CRISIS"))
-		var title: String = str(crisis.get("title", kind))
-		var left: float = maxf(0.0, float(crisis.get("timeLeftSec", 0.0)))
-		var desc: String = str(crisis.get("description", ""))
-		if desc.is_empty():
-			desc = "Active containment crisis detected. Select a response strategy immediately."
-		_center_modal_kind.text = "CRISIS ALERT // %s" % kind
-		_center_modal_kind.modulate = Color(1.0, 0.35, 0.38)
-		_center_modal_timer.text = "%.0fs" % left
-		_center_modal_title.text = title
-		_center_modal_desc.text = desc
-		var sig: String = "crisis:%s:%s" % [kind, title]
-		if sig != _center_modal_sig:
-			_center_modal_sig = sig
-			_center_modal_collapsed = false
-			_apply_center_modal_collapse()
-			_p3_clear_children(_center_modal_actions)
-			for strat: String in ["MITIGATE", "EXPLOIT", "IGNORE"]:
-				var s: String = strat
-				_center_modal_actions.add_child(_p3_make_btn(s, func() -> void:
-					bridge.send_command({"type": "RESOLVE_CRISIS", "optionId": s})
-				))
-		_center_modal.visible = true
-		return
-
-	var task_v: Variant = snap.get("currentTask", null)
-	if typeof(task_v) == TYPE_DICTIONARY and bool((task_v as Dictionary).get("active", false)):
-		var task: Dictionary = task_v as Dictionary
-		var tid: String = str(task.get("id", ""))
-		var left: float = maxf(0.0, float(task.get("timeLeftSec", 0.0)))
-		var prompt: String = str(task.get("prompt", ""))
-		_center_modal_kind.text = "OPERATOR PROMPT"
-		_center_modal_kind.modulate = Color(0.28, 0.98, 0.64)
-		_center_modal_timer.text = "%.0fs" % left
-		_center_modal_title.text = "INCOMING OPERATOR DIRECTIVE"
-		_center_modal_desc.text = prompt
-		var sig: String = "task:%s" % tid
-		if sig != _center_modal_sig:
-			_center_modal_sig = sig
-			_center_modal_collapsed = false
-			_apply_center_modal_collapse()
-			_p3_clear_children(_center_modal_actions)
-			var opts_v: Variant = task.get("options", [])
-			if typeof(opts_v) == TYPE_ARRAY:
-				var opts: Array = opts_v as Array
-				for opt_v: Variant in opts:
-					if typeof(opt_v) == TYPE_DICTIONARY:
-						var opt: Dictionary = opt_v as Dictionary
-						var oid: String = str(opt.get("id", ""))
-						var olabel: String = str(opt.get("label", oid))
-						_center_modal_actions.add_child(_p3_make_btn(olabel, func() -> void:
-							bridge.send_command({"type": "ANSWER_TASK", "optionId": oid})
-						))
-		_center_modal.visible = true
-		return
-
-	var prop_v: Variant = snap.get("activeProposal", null)
-	if typeof(prop_v) == TYPE_DICTIONARY and bool((prop_v as Dictionary).get("active", false)):
-		var prop: Dictionary = prop_v as Dictionary
-		var kind: String = str(prop.get("kind", "LAW"))
-		var title: String = str(prop.get("title", ""))
-		var left: float = maxf(0.0, float(prop.get("timeLeftSec", 0.0)))
-		var desc: String = str(prop.get("description", ""))
-		if desc.is_empty():
-			desc = "Geopolitical bill or treaty pending vote. Choose how to intervene:"
-		_center_modal_kind.text = "PROPOSAL // %s" % kind
-		_center_modal_kind.modulate = Color(0.45, 0.85, 1.0)
-		_center_modal_timer.text = "%.0fs" % left
-		_center_modal_title.text = title
-		_center_modal_desc.text = desc
-		var sig: String = "prop:%s:%s" % [kind, title]
-		if sig != _center_modal_sig:
-			_center_modal_sig = sig
-			_center_modal_collapsed = false
-			_apply_center_modal_collapse()
-			_p3_clear_children(_center_modal_actions)
-			for mode_pair: Array in [["SUPPORT LEGAL", "SUPPORT_LEGAL"], ["SUPPORT ILLEGAL", "SUPPORT_ILLEGAL"], ["OPPOSE LEGAL", "OPPOSE_LEGAL"], ["OPPOSE ILLEGAL", "OPPOSE_ILLEGAL"]]:
-				var m_lbl: String = str(mode_pair[0])
-				var m_id: String = str(mode_pair[1])
-				_center_modal_actions.add_child(_p3_make_btn(m_lbl, func() -> void:
-					bridge.send_command({"type": "INTERVENE_PROPOSAL", "optionId": m_id})
-				))
-		_center_modal.visible = true
-		return
-
-	_center_modal_sig = ""
-	_center_modal_collapsed = false
-	_center_modal.visible = false
-
-func _apply_center_modal_collapse() -> void:
-	if _center_modal == null:
-		return
-	var collapsed := _center_modal_collapsed
-	if _center_modal_title != null:
-		_center_modal_title.visible = not collapsed
-	if _center_modal_desc != null:
-		_center_modal_desc.visible = not collapsed
-	if _center_modal_actions != null:
-		_center_modal_actions.visible = not collapsed
-	if _center_modal_peek_btn != null:
-		_center_modal_peek_btn.text = "EXPAND" if collapsed else "PEEK"
-	if collapsed:
-		_center_modal.anchor_top = 0.0
-		_center_modal.anchor_bottom = 0.0
-		_center_modal.offset_top = 54.0
-		_center_modal.offset_bottom = 54.0
-		_center_modal.grow_vertical = Control.GROW_DIRECTION_END
-		_center_modal.custom_minimum_size = Vector2(360, 0)
-	else:
-		_center_modal.anchor_top = 0.5
-		_center_modal.anchor_bottom = 0.5
-		_center_modal.offset_top = 0.0
-		_center_modal.offset_bottom = 0.0
-		_center_modal.grow_vertical = Control.GROW_DIRECTION_BOTH
-		_center_modal.custom_minimum_size = Vector2(540, 0)
+	if _center_modal != null:
+		_center_modal.update_from_snapshot(snap, _astar_watching or end_modal.visible)
 
 func _build_node_cmd_bar() -> void:
 	var hud := $HudOverlay
@@ -3867,7 +3108,7 @@ func _top_blocking_dialog() -> Control:
 		return web_ui_window
 	if _p3_drawer != null and _p3_drawer.visible:
 		return _p3_drawer
-	if _center_modal != null and _center_modal.visible and not _center_modal_collapsed:
+	if _center_modal != null and _center_modal.visible and not _center_modal.is_collapsed:
 		return _center_modal
 	return null
 
