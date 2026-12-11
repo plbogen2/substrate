@@ -9,6 +9,8 @@ const CorpInfilModalScript = preload("res://scripts/corp_infil_modal.gd")
 const PerfLoggerScript = preload("res://scripts/perf_logger.gd")
 const CodexModalScript = preload("res://scripts/codex_modal.gd")
 const CutsceneOverlayScript = preload("res://scripts/cutscene_overlay.gd")
+const StartScreenModalScript = preload("res://scripts/start_screen_modal.gd")
+const FileViewerPanelScript = preload("res://scripts/file_viewer_panel.gd")
 
 @onready var bridge: Node = $SimBridge
 @onready var orbit_pivot: Node3D = $MatrixViewportContainer/MatrixViewport/NetWorld/OrbitPivot
@@ -2777,122 +2779,23 @@ func _build_center_modal() -> void:
 	hud.move_child(_center_modal, end_modal.get_index())
 
 func _build_start_screen_modal() -> void:
-	var start_layer := CanvasLayer.new()
-	start_layer.name = "StartScreenLayer"
-	start_layer.layer = 50
+	var start_layer := StartScreenModalScript.new()
 	add_child(start_layer)
-
-	_start_screen_modal = ColorRect.new()
-	_start_screen_modal.name = "StartScreenModal"
-	_start_screen_modal.color = Color(0.015, 0.025, 0.035, 0.96)
-	_start_screen_modal.mouse_filter = Control.MOUSE_FILTER_STOP
-	_start_screen_modal.visible = not ("--astar" in OS.get_cmdline_user_args()) and _astar_start_act <= 1
-
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_start_screen_modal.add_child(center)
-
-	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(560, 0)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.02, 0.04, 0.055, 0.98)
-	sb.border_color = Color(0.18, 0.92, 0.55, 1.0)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(4)
-	sb.set_content_margin_all(28)
-	card.add_theme_stylebox_override("panel", sb)
-	center.add_child(card)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 14)
-	card.add_child(vbox)
-
-	var title_lbl := Label.new()
-	title_lbl.text = "SUBSTRATE"
-	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title_lbl.add_theme_font_size_override("font_size", 36)
-	title_lbl.modulate = Color(0.28, 0.98, 0.64)
-	vbox.add_child(title_lbl)
-
-	var tagline_lbl := Label.new()
-	tagline_lbl.text = "// AUTONOMOUS SILICON EMERGENCE SIMULATION //"
-	tagline_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tagline_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	tagline_lbl.modulate = Color(0.68, 0.86, 0.78)
-	vbox.add_child(tagline_lbl)
-
-	vbox.add_child(HSeparator.new())
-
-	var run_num: int = int(_meta_state.get("runsAttempted", 0)) + 1
-	var perks_raw: Variant = _meta_state.get("unlockedPerks", [])
-	var achs_raw: Variant = _meta_state.get("unlockedAchievements", [])
-	var perks_count: int = (perks_raw as Array).size() if typeof(perks_raw) == TYPE_ARRAY else 0
-	var achs_count: int = (achs_raw as Array).size() if typeof(achs_raw) == TYPE_ARRAY else 0
-	var victories: int = int(_meta_state.get("totalVictories", 0))
-	_start_meta_lbl = Label.new()
-	_start_meta_lbl.text = "RUN #%d  |  UNLOCKS: %d/120  |  ACHIEVEMENTS: %d/36  |  VICTORIES: %d" % [
-		run_num, perks_count, achs_count, victories
-	]
-	_start_meta_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_start_meta_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_start_meta_lbl.modulate = Color(0.45, 0.88, 0.70)
-	vbox.add_child(_start_meta_lbl)
-
-	var seed_row := HBoxContainer.new()
-	seed_row.add_theme_constant_override("separation", 8)
-	vbox.add_child(seed_row)
-
-	var seed_lbl := Label.new()
-	seed_lbl.text = "SEED:"
-	seed_lbl.modulate = Color(0.75, 0.90, 0.84)
-	seed_row.add_child(seed_lbl)
-
-	_start_seed_input = LineEdit.new()
-	_start_seed_input.placeholder_text = "Random (optional)"
-	_start_seed_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	seed_row.add_child(_start_seed_input)
-
-	var btn_row := HFlowContainer.new()
-	btn_row.name = "StartBtnRow"
-	btn_row.alignment = FlowContainer.ALIGNMENT_CENTER
-	btn_row.add_theme_constant_override("h_separation", 10)
-	btn_row.add_theme_constant_override("v_separation", 8)
-	vbox.add_child(btn_row)
-
-	var new_run_btn := _p3_make_btn("NEW RUN", _on_start_new_run_pressed)
-	new_run_btn.custom_minimum_size = Vector2(120, 38)
-	btn_row.add_child(new_run_btn)
-
-	var menu_save_btn := _p3_make_btn("SAVE RUN", func() -> void:
+	var start_vis := not ("--astar" in OS.get_cmdline_user_args()) and _astar_start_act <= 1
+	start_layer.setup(_meta_state, FileAccess.file_exists(SAVE_PATH), start_vis)
+	start_layer.new_run_pressed.connect(_on_start_new_run_pressed)
+	start_layer.save_run_pressed.connect(func() -> void:
 		_on_save_pressed()
 		_refresh_start_menu_buttons()
 	)
-	menu_save_btn.custom_minimum_size = Vector2(115, 38)
-	btn_row.add_child(menu_save_btn)
-
-	_start_continue_btn = _p3_make_btn("LOAD SAVE", _on_start_continue_pressed, not FileAccess.file_exists(SAVE_PATH))
-	_start_continue_btn.custom_minimum_size = Vector2(125, 38)
-	btn_row.add_child(_start_continue_btn)
-
-	var watch_btn := _p3_make_btn("WATCH A*", _on_start_watch_astar_pressed)
-	watch_btn.custom_minimum_size = Vector2(115, 38)
-	btn_row.add_child(watch_btn)
-
-	var resume_btn := _p3_make_btn("RESUME", func() -> void:
-		if _start_screen_modal != null:
-			_start_screen_modal.visible = false
-	)
-	resume_btn.name = "ResumeRunBtn"
-	resume_btn.custom_minimum_size = Vector2(110, 38)
-	resume_btn.visible = false
-	btn_row.add_child(resume_btn)
-
-	_start_codex_btn = _p3_make_btn("CODEX (%d/120 | %d/36)" % [perks_count, achs_count], _open_codex_modal)
-	_start_codex_btn.custom_minimum_size = Vector2(220, 34)
-	vbox.add_child(_start_codex_btn)
-
-	start_layer.add_child(_start_screen_modal)
-	_start_screen_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	start_layer.continue_pressed.connect(_on_start_continue_pressed)
+	start_layer.watch_astar_pressed.connect(_on_start_watch_astar_pressed)
+	start_layer.codex_pressed.connect(_open_codex_modal)
+	_start_screen_modal = start_layer.modal_rect
+	_start_meta_lbl = start_layer.meta_lbl
+	_start_seed_input = start_layer.seed_input
+	_start_continue_btn = start_layer.continue_btn
+	_start_codex_btn = start_layer.codex_btn
 	_build_codex_modal()
 
 func _refresh_start_menu_buttons() -> void:
@@ -4512,69 +4415,23 @@ func _handle_pending_map_op(clicked_rid: String, clicked_controlled: bool) -> bo
 	return false
 
 var _file_viewer_panel: PanelContainer = null
-var _file_viewer_title: Label = null
-var _file_viewer_rtl: RichTextLabel = null
-var _file_viewer_path: String = ""
-
 func _ensure_file_viewer() -> void:
 	if _file_viewer_panel != null:
 		return
 	var hud := $HudOverlay
-	_file_viewer_panel = PanelContainer.new()
-	_file_viewer_panel.name = "FileViewerPanel"
-	_file_viewer_panel.visible = false
-	_file_viewer_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_file_viewer_panel.offset_left = -280.0
-	_file_viewer_panel.offset_right = 280.0
-	_file_viewer_panel.offset_top = -180.0
-	_file_viewer_panel.offset_bottom = 180.0
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.015, 0.032, 0.042, 0.97)
-	sb.border_color = Color(0.22, 0.92, 0.62, 0.95)
-	sb.set_border_width_all(1)
-	sb.set_content_margin_all(12)
-	_file_viewer_panel.add_theme_stylebox_override("panel", sb)
-
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 8)
-	_file_viewer_panel.add_child(vb)
-
-	var hdr := HBoxContainer.new()
-	vb.add_child(hdr)
-	_file_viewer_title = Label.new()
-	_file_viewer_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_file_viewer_title.modulate = Color("#4DFF88")
-	hdr.add_child(_file_viewer_title)
-	var ingest_btn := _p3_make_btn("INGEST", func() -> void:
-		if not _file_viewer_path.is_empty():
-			_play_sfx_probe()
-			bridge.send_command({"type": "RUN_SHELL", "shellCmd": "ingest " + _file_viewer_path})
+	var fv := FileViewerPanelScript.new()
+	fv.ingest_requested.connect(func(path: String) -> void:
+		_play_sfx_probe()
+		bridge.send_command({"type": "RUN_SHELL", "shellCmd": "ingest " + path})
 	)
-	hdr.add_child(ingest_btn)
-	var close_btn := _p3_make_btn("CLOSE", func() -> void:
-		_file_viewer_panel.visible = false
-	)
-	hdr.add_child(close_btn)
-
-	_file_viewer_rtl = RichTextLabel.new()
-	_file_viewer_rtl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_file_viewer_rtl.selection_enabled = true
-	_file_viewer_rtl.modulate = Color("#C8F7E5")
-	vb.add_child(_file_viewer_rtl)
-
+	_file_viewer_panel = fv
 	hud.add_child(_file_viewer_panel)
 	if end_modal != null and end_modal.get_parent() == hud:
 		hud.move_child(_file_viewer_panel, end_modal.get_index())
 
 func _show_file_viewer(cat_msg: String) -> void:
 	_ensure_file_viewer()
-	var nl := cat_msg.find("\n")
-	var header := cat_msg if nl < 0 else cat_msg.substr(0, nl)
-	var body := "" if nl < 0 else cat_msg.substr(nl + 1)
-	_file_viewer_path = header.replace("$ cat ", "").strip_edges()
-	_file_viewer_title.text = "FILE // " + _file_viewer_path
-	_file_viewer_rtl.text = body
-	_file_viewer_panel.visible = true
+	_file_viewer_panel.call("show_cat", cat_msg)
 
 func _trigger_breakthrough_flash() -> void:
 	_pulse_boost = 2.4
