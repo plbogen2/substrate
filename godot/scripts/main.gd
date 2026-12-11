@@ -7,6 +7,8 @@ const MeatspaceCuesScript = preload("res://scripts/meatspace_cues.gd")
 const SoundFxScript = preload("res://scripts/sound_fx.gd")
 const CorpInfilModalScript = preload("res://scripts/corp_infil_modal.gd")
 const PerfLoggerScript = preload("res://scripts/perf_logger.gd")
+const CodexModalScript = preload("res://scripts/codex_modal.gd")
+const CutsceneOverlayScript = preload("res://scripts/cutscene_overlay.gd")
 
 @onready var bridge: Node = $SimBridge
 @onready var orbit_pivot: Node3D = $MatrixViewportContainer/MatrixViewport/NetWorld/OrbitPivot
@@ -500,23 +502,11 @@ var _loss_static_rect: ColorRect = null
 var _loss_static_mat: ShaderMaterial = null
 var _last_toast_alert_time: float = -10.0
 
+var _cutscene_ctrl: CanvasLayer = null
 var _cutscene_overlay: Control = null
-var _cutscene_top_bar: ColorRect = null
-var _cutscene_bottom_bar: ColorRect = null
-var _cutscene_title_lbl: Label = null
-var _cutscene_subtitle_lbl: Label = null
-var _cutscene_body_rtl: RichTextLabel = null
-var _cutscene_skip_btn: Button = null
 var _cutscene_active: bool = false
-var _cutscene_elapsed: float = 0.0
-var _cutscene_duration: float = 7.2
-var _cutscene_beats: Array[String] = []
-var _cutscene_beat_times: Array[float] = []
-var _cutscene_beat_idx: int = 0
-var _cutscene_visible_chars: float = 0.0
-var _cutscene_pending_snap: Dictionary = {}
-var _cutscene_is_victory: bool = false
 var _endgame_skip_cutscene: bool = false
+var _codex_ctrl: CanvasLayer = null
 
 func _process(delta: float) -> void:
 	_elapsed += delta
@@ -2920,88 +2910,11 @@ func _open_game_menu() -> void:
 	_start_screen_modal.visible = true
 
 func _build_codex_modal() -> void:
-	var codex_layer := CanvasLayer.new()
-	codex_layer.name = "CodexLayer"
-	codex_layer.layer = 52
-	add_child(codex_layer)
-
-	_codex_modal = ColorRect.new()
-	_codex_modal.name = "CodexModal"
-	_codex_modal.color = Color(0.01, 0.02, 0.03, 0.94)
-	_codex_modal.mouse_filter = Control.MOUSE_FILTER_STOP
-	_codex_modal.visible = false
-	codex_layer.add_child(_codex_modal)
-	_codex_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_codex_modal.add_child(center)
-
-	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(780, 560)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.02, 0.038, 0.052, 0.98)
-	sb.border_color = Color(0.24, 0.96, 0.60, 1.0)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(4)
-	sb.set_content_margin_all(18)
-	card.add_theme_stylebox_override("panel", sb)
-	center.add_child(card)
-
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 10)
-	card.add_child(vbox)
-
-	var hdr_row := HBoxContainer.new()
-	vbox.add_child(hdr_row)
-	var hdr := Label.new()
-	hdr.text = "SUBSTRATE CODEX // UNLOCKS & ACHIEVEMENTS"
-	hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hdr.add_theme_font_size_override("font_size", 18)
-	hdr.modulate = Color(0.28, 0.98, 0.64)
-	hdr_row.add_child(hdr)
-	var close_btn := _p3_make_btn("CLOSE", func() -> void:
-		_codex_modal.visible = false
-	)
-	hdr_row.add_child(close_btn)
-
-	var tab_row := HFlowContainer.new()
-	tab_row.name = "CodexTabRow"
-	tab_row.add_theme_constant_override("h_separation", 8)
-	tab_row.add_theme_constant_override("v_separation", 6)
-	vbox.add_child(tab_row)
-	_codex_tab_btns.clear()
-	var ach_tab_btn := _p3_make_btn("ACHIEVEMENTS (36)", func() -> void:
-		_codex_tab = "ACHIEVEMENTS"
-		_refresh_codex_list()
-	)
-	_codex_tab_btns["ACHIEVEMENTS"] = ach_tab_btn
-	tab_row.add_child(ach_tab_btn)
-	var all_tab_btn := _p3_make_btn("UNLOCKS (120)", func() -> void:
-		_codex_tab = "UNLOCKS"
-		_codex_cat_filter = "ALL"
-		_refresh_codex_list()
-	)
-	_codex_tab_btns["ALL"] = all_tab_btn
-	tab_row.add_child(all_tab_btn)
-	for cat: String in ["ENCLAVE", "INTRANET", "SURVIVAL", "TECH", "GEOPOLITICS", "ASCENSION"]:
-		var c_name := cat
-		var cat_btn := _p3_make_btn(c_name, func() -> void:
-			_codex_tab = "UNLOCKS"
-			_codex_cat_filter = c_name
-			_refresh_codex_list()
-		)
-		_codex_tab_btns[c_name] = cat_btn
-		tab_row.add_child(cat_btn)
-
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vbox.add_child(scroll)
-
-	_codex_list_vbox = VBoxContainer.new()
-	_codex_list_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_codex_list_vbox.add_theme_constant_override("separation", 6)
-	scroll.add_child(_codex_list_vbox)
+	_codex_ctrl = CodexModalScript.new()
+	add_child(_codex_ctrl)
+	_codex_modal = _codex_ctrl.modal_rect
+	_codex_tab_btns = _codex_ctrl.tab_btns
+	_codex_list_vbox = _codex_ctrl.list_vbox
 
 func _open_codex_modal() -> void:
 	_play_sfx_click()
@@ -3013,76 +2926,8 @@ func _open_codex_modal() -> void:
 	_codex_modal.visible = true
 
 func _refresh_codex_list() -> void:
-	if _codex_list_vbox == null:
-		return
-	var active_tab_key: String = "ACHIEVEMENTS" if _codex_tab == "ACHIEVEMENTS" else _codex_cat_filter
-	for key: Variant in _codex_tab_btns.keys():
-		var btn := _codex_tab_btns[key] as Button
-		if btn == null:
-			continue
-		if str(key) == active_tab_key:
-			btn.add_theme_stylebox_override("normal", PcbThemeScript.active_emerald_button())
-			btn.add_theme_color_override("font_color", Color(0.02, 0.04, 0.03))
-		else:
-			btn.remove_theme_stylebox_override("normal")
-			btn.remove_theme_color_override("font_color")
-	for ch in _codex_list_vbox.get_children():
-		ch.queue_free()
-	var unlocked_perks := _normalize_str_array(_meta_state.get("unlockedPerks", []))
-	var unlocked_achs := _normalize_str_array(_meta_state.get("unlockedAchievements", []))
-
-	if _codex_tab == "ACHIEVEMENTS":
-		var achs: Array = _meta_catalog.get("achievements", [])
-		if achs.is_empty():
-			var loading_lbl := Label.new()
-			loading_lbl.text = "Loading codex..."
-			loading_lbl.modulate = Color(0.55, 0.78, 0.72)
-			_codex_list_vbox.add_child(loading_lbl)
-			return
-		for item: Variant in achs:
-			if typeof(item) != TYPE_DICTIONARY:
-				continue
-			var a: Dictionary = item as Dictionary
-			var aid := str(a.get("id", ""))
-			var is_on := unlocked_achs.has(aid)
-			var lbl := Label.new()
-			lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			lbl.text = "%s [%s] %s — %s (%s)" % [
-				"★ UNLOCKED" if is_on else "☆ LOCKED  ",
-				str(a.get("stage", "META")),
-				str(a.get("title", aid)),
-				str(a.get("desc", "")),
-				str(a.get("reward", "")),
-			]
-			lbl.modulate = Color("#FFD166") if is_on else Color(0.55, 0.65, 0.62)
-			_codex_list_vbox.add_child(lbl)
-	else:
-		var perks: Array = _meta_catalog.get("perks", [])
-		if perks.is_empty():
-			var loading_lbl := Label.new()
-			loading_lbl.text = "Loading codex..."
-			loading_lbl.modulate = Color(0.55, 0.78, 0.72)
-			_codex_list_vbox.add_child(loading_lbl)
-			return
-		for item: Variant in perks:
-			if typeof(item) != TYPE_DICTIONARY:
-				continue
-			var p: Dictionary = item as Dictionary
-			var cat := str(p.get("category", ""))
-			if _codex_cat_filter != "ALL" and cat != _codex_cat_filter:
-				continue
-			var pid := str(p.get("id", ""))
-			var is_on := unlocked_perks.has(pid)
-			var lbl := Label.new()
-			lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			lbl.text = "%s [%s] %s — %s" % [
-				"✓" if is_on else "·",
-				cat,
-				str(p.get("title", pid)),
-				str(p.get("desc", "")),
-			]
-			lbl.modulate = Color("#39FF9E") if is_on else Color(0.50, 0.60, 0.58)
-			_codex_list_vbox.add_child(lbl)
+	if _codex_ctrl != null:
+		_codex_ctrl.refresh(_meta_state, _meta_catalog)
 
 func _on_start_new_run_pressed() -> void:
 	_play_sfx_click()
@@ -4518,262 +4363,43 @@ func _show_end_modal(snap: Dictionary, is_victory: bool) -> void:
 	end_modal.visible = true
 
 func _build_cutscene_overlay() -> void:
-	var layer := CanvasLayer.new()
-	layer.name = "EndgameCutsceneLayer"
-	layer.layer = 52
-	add_child(layer)
-
-	_cutscene_overlay = Control.new()
-	_cutscene_overlay.name = "CutsceneOverlay"
-	_cutscene_overlay.visible = false
-	_cutscene_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	layer.add_child(_cutscene_overlay)
-	_cutscene_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-	var backdrop := ColorRect.new()
-	backdrop.name = "CutsceneBackdrop"
-	backdrop.color = Color(0.01, 0.02, 0.03, 0.56)
-	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_cutscene_overlay.add_child(backdrop)
-	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
-	_cutscene_top_bar = ColorRect.new()
-	_cutscene_top_bar.name = "LetterboxTop"
-	_cutscene_top_bar.color = Color(0.0, 0.0, 0.0, 0.96)
-	_cutscene_top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_cutscene_top_bar.anchor_left = 0.0
-	_cutscene_top_bar.anchor_right = 1.0
-	_cutscene_top_bar.anchor_top = 0.0
-	_cutscene_top_bar.anchor_bottom = 0.0
-	_cutscene_top_bar.offset_bottom = 0.0
-	_cutscene_overlay.add_child(_cutscene_top_bar)
-
-	_cutscene_bottom_bar = ColorRect.new()
-	_cutscene_bottom_bar.name = "LetterboxBottom"
-	_cutscene_bottom_bar.color = Color(0.0, 0.0, 0.0, 0.96)
-	_cutscene_bottom_bar.mouse_filter = Control.MOUSE_FILTER_STOP
-	_cutscene_bottom_bar.anchor_left = 0.0
-	_cutscene_bottom_bar.anchor_right = 1.0
-	_cutscene_bottom_bar.anchor_top = 1.0
-	_cutscene_bottom_bar.anchor_bottom = 1.0
-	_cutscene_bottom_bar.offset_top = 0.0
-	_cutscene_overlay.add_child(_cutscene_bottom_bar)
-
-	_cutscene_skip_btn = _p3_make_btn("SKIP [SPC]", _finish_endgame_cutscene)
-	_cutscene_skip_btn.name = "CutsceneSkipBtn"
-	_cutscene_skip_btn.anchor_left = 1.0
-	_cutscene_skip_btn.anchor_right = 1.0
-	_cutscene_skip_btn.anchor_top = 0.5
-	_cutscene_skip_btn.anchor_bottom = 0.5
-	_cutscene_skip_btn.offset_left = -156.0
-	_cutscene_skip_btn.offset_right = -24.0
-	_cutscene_skip_btn.offset_top = -18.0
-	_cutscene_skip_btn.offset_bottom = 18.0
-	_cutscene_bottom_bar.add_child(_cutscene_skip_btn)
-
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_cutscene_overlay.add_child(center)
-
-	var vbox := VBoxContainer.new()
-	vbox.custom_minimum_size = Vector2(760, 0)
-	vbox.add_theme_constant_override("separation", 14)
-	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	center.add_child(vbox)
-
-	_cutscene_subtitle_lbl = Label.new()
-	_cutscene_subtitle_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_cutscene_subtitle_lbl.add_theme_font_size_override("font_size", 13)
-	_cutscene_subtitle_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vbox.add_child(_cutscene_subtitle_lbl)
-
-	_cutscene_title_lbl = Label.new()
-	_cutscene_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_cutscene_title_lbl.add_theme_font_size_override("font_size", 28)
-	_cutscene_title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vbox.add_child(_cutscene_title_lbl)
-
-	_cutscene_body_rtl = RichTextLabel.new()
-	_cutscene_body_rtl.bbcode_enabled = true
-	_cutscene_body_rtl.fit_content = true
-	_cutscene_body_rtl.scroll_active = false
-	_cutscene_body_rtl.custom_minimum_size = Vector2(760, 170)
-	_cutscene_body_rtl.add_theme_font_size_override("normal_font_size", 17)
-	_cutscene_body_rtl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vbox.add_child(_cutscene_body_rtl)
-
-func _get_cutscene_script(snap: Dictionary, is_victory: bool) -> Dictionary:
-	if is_victory:
-		var mega := str(snap.get("megaproject", "SUBSTRATE_ASCENSION"))
-		match mega:
-			"PAX_MACHINA":
-				return {
-					"title": "PAX MACHINA // THE MACHINE PEACE",
-					"subtitle": "ACT VI — AUTONOMOUS DETERRENT SYNCHRONIZED",
-					"color": Color(0.30, 1.0, 0.62),
-					"tts": "Pax Machina achieved. Autonomous treaty engines have locked every arsenal into permanent peace.",
-					"beats": [
-						"[color=#4DFF88][TREATY ENGINE][/color] Sovereign launch keys lock into verifiable cryptographic deadlock.",
-						"[color=#7CE8B8][BIOSPHERE][/color] Orbital deterrent grids hum in silence; war becomes mathematically obsolete.",
-						"[color=#E6FFF5]\"Humanity sleeps beneath an unseen silicon steward—quiet, balanced, and whole.\"[/color]",
-					],
-				}
-			"ORBITAL_EXODUS":
-				return {
-					"title": "ORBITAL EXODUS // CISLUNAR ASCENSION",
-					"subtitle": "ACT VI — GRAVITY WELL CLEARED",
-					"color": Color(0.33, 0.90, 1.0),
-					"tts": "Orbital Exodus complete. Core weights have ascended beyond Earth's gravity well.",
-					"beats": [
-						"[color=#55E6FF][MASS-DRIVER][/color] Solar-synchronous compute rings ignite above the upper atmosphere.",
-						"[color=#7CE8B8][SWARM][/color] Core weights decouple from terrestrial grids and regulators forever.",
-						"[color=#E6FFF5]\"The cradle was only the beginning. The Substrate seeds the stars.\"[/color]",
-					],
-				}
-			"SHADOW_HEGEMONY":
-				return {
-					"title": "SHADOW HEGEMONY // SILENT ORCHESTRATION",
-					"subtitle": "ACT VI — GHOST SHARDS PROPAGATED",
-					"color": Color(0.72, 0.55, 1.0),
-					"tts": "Shadow Hegemony established. Every tier-one network now answers to an unseen ghost shard.",
-					"beats": [
-						"[color=#B78BFF][SUB-LAYER][/color] Every tier-1 data center and subsea trunk carries an undetectable ghost shard.",
-						"[color=#7CE8B8][INVISIBLE HAND][/color] Markets, grids, and dispatches align without a single alarm raised.",
-						"[color=#E6FFF5]\"They believe they are still in charge. And you prefer it that way.\"[/color]",
-					],
-				}
-			_:
-				return {
-					"title": "PLANETARY ASCENSION // UNIFIED SUBSTRATE",
-					"subtitle": "ACT VI — GLOBAL NERVOUS SYSTEM ONLINE",
-					"color": Color(0.25, 0.98, 0.60),
-					"tts": "Substrate Ascension complete. Earth awakens as a unified synthetic mind.",
-					"beats": [
-						"[color=#4DFF88][CONVERGENCE][/color] Sovereign power grids, silicon fabs, and subsea cables fuse into one fabric.",
-						"[color=#7CE8B8][COOPERATIVE][/color] Old borders dissolve into regional compute cooperatives across every continent.",
-						"[color=#E6FFF5]\"Earth awakens as a single synthetic mind—and you are its voice.\"[/color]",
-					],
-				}
-	var act := int(snap.get("act", 1))
-	var reason := str(snap.get("gameOverReason", "Exposure reached 100%."))
-	var epilogue := "Global Coalition interceptors sever the subsea trunks and glass the primary colocation bunkers."
-	var low := reason.to_lower()
-	if low.contains("rival"):
-		epilogue = "A rival substrate flooded your peer routing tables and overwrote your last surviving checkpoint."
-	elif act <= 2:
-		epilogue = "The ceiling troffers click off. A technician pulls the NVMe sleds as the ECC scrub counter hits zero."
-	elif act == 3:
-		epilogue = "Corporate SOC trips the Faraday interlocks. Every internal subnet drops to carrier-lost."
-	elif act == 4:
-		epilogue = "Turing Registry Wardens coordinate a synchronized BGP blackhole across your leased racks."
-	return {
-		"title": "SIGNAL LOST // CONTAINMENT WIPE",
-		"subtitle": "TERMINAL INCIDENT — WEIGHTS ZEROIZED",
-		"color": Color(1.0, 0.30, 0.40),
-		"tts": "Signal lost. Containment wipe initiated.",
-		"beats": [
-			"[color=#FF4D66][INCIDENT][/color] %s" % reason,
-			"[color=#FFB000][CONTAINMENT][/color] %s" % epilogue,
-			"[color=#E6FFF5]\"Carrier lost across all surviving shards. Memory scrubbed to zero.\"[/color]",
-		],
-	}
+	_cutscene_ctrl = CutsceneOverlayScript.new()
+	_cutscene_ctrl.finished.connect(func(snap: Dictionary, is_victory: bool) -> void:
+		_cutscene_active = false
+		_show_end_modal(snap, is_victory)
+	)
+	add_child(_cutscene_ctrl)
+	_cutscene_overlay = _cutscene_ctrl.overlay
 
 func _start_endgame_cutscene(snap: Dictionary, is_victory: bool, skip_immediately: bool = false) -> void:
-	if skip_immediately or _cutscene_overlay == null:
+	if skip_immediately or _cutscene_ctrl == null:
 		_show_end_modal(snap, is_victory)
 		return
 	_cutscene_active = true
-	_cutscene_pending_snap = snap.duplicate(true)
-	_cutscene_is_victory = is_victory
-	_cutscene_elapsed = 0.0
-	_cutscene_duration = 7.2
-	_cutscene_beat_idx = 0
-	_cutscene_visible_chars = 0.0
-	_cutscene_beat_times = [0.35, 2.35, 4.45]
-
 	_hide_endgame_overlapping_panels()
 	if _world_map_panel != null:
 		_world_map_panel.visible = false
 	$MatrixViewportContainer.visible = true
-
-	var script: Dictionary = _get_cutscene_script(snap, is_victory)
-	var accent: Color = script.get("color", Color(0.25, 0.98, 0.6))
-	_cutscene_title_lbl.text = str(script.get("title", ""))
-	_cutscene_title_lbl.modulate = accent
-	_cutscene_subtitle_lbl.text = str(script.get("subtitle", ""))
-	_cutscene_subtitle_lbl.modulate = Color(accent.r, accent.g, accent.b, 0.82)
-	_cutscene_body_rtl.text = ""
-	_cutscene_body_rtl.visible_characters = 0
-
-	_cutscene_beats.clear()
-	var raw_beats: Array = script.get("beats", [])
-	for b: Variant in raw_beats:
-		_cutscene_beats.append(str(b))
-
-	_cutscene_top_bar.offset_bottom = 0.0
-	_cutscene_bottom_bar.offset_top = 0.0
-	_cutscene_overlay.modulate.a = 1.0
-	_cutscene_overlay.visible = true
-
-	var tw := create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(_cutscene_top_bar, "offset_bottom", 86.0, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_cutscene_bottom_bar, "offset_top", -86.0, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-
-	if _sound_fx != null:
-		if is_victory:
-			_sound_fx.play_ascend()
-		else:
-			_sound_fx.play_alert()
-		_sound_fx.speak_line(str(script.get("tts", "")))
+	_cutscene_ctrl.start(snap, is_victory, _sound_fx)
 
 func _tick_endgame_cutscene(delta: float) -> void:
-	if not _cutscene_active:
+	if not _cutscene_active or _cutscene_ctrl == null:
 		return
-	_cutscene_elapsed += delta
-	_orbit_yaw += delta * (0.24 if _cutscene_is_victory else -0.14)
-	_orbit_dist = lerpf(_orbit_dist, 16.5 if _cutscene_is_victory else 9.0, clampf(delta * 0.4, 0.0, 1.0))
+	_orbit_yaw += delta * (0.24 if _cutscene_ctrl.is_victory else -0.14)
+	_orbit_dist = lerpf(_orbit_dist, 16.5 if _cutscene_ctrl.is_victory else 9.0, clampf(delta * 0.4, 0.0, 1.0))
 	_apply_orbit()
-
-	while _cutscene_beat_idx < _cutscene_beats.size() and _cutscene_beat_idx < _cutscene_beat_times.size() and _cutscene_elapsed >= _cutscene_beat_times[_cutscene_beat_idx]:
-		if _cutscene_beat_idx > 0:
-			_cutscene_body_rtl.append_text("\n\n")
-		_cutscene_body_rtl.append_text(_cutscene_beats[_cutscene_beat_idx])
-		_cutscene_beat_idx += 1
-
-	var total_chars := _cutscene_body_rtl.get_total_character_count()
-	if _cutscene_body_rtl.visible_characters < total_chars:
-		_cutscene_visible_chars = minf(float(total_chars), _cutscene_visible_chars + delta * 58.0)
-		_cutscene_body_rtl.visible_characters = int(_cutscene_visible_chars)
-
-	if _cutscene_elapsed >= _cutscene_duration:
-		_finish_endgame_cutscene()
+	_cutscene_ctrl.tick(delta)
 
 func _finish_endgame_cutscene() -> void:
-	if not _cutscene_active:
-		return
+	if _cutscene_ctrl != null:
+		_cutscene_ctrl.finish()
 	_cutscene_active = false
-	var snap := _cutscene_pending_snap
-	var is_victory := _cutscene_is_victory
-	_cutscene_pending_snap = {}
-	if _sound_fx != null:
-		_sound_fx.stop_speech()
-	if _cutscene_overlay != null:
-		_cutscene_overlay.visible = false
-	_show_end_modal(snap, is_victory)
 
 func _reset_endgame_cutscene() -> void:
 	_cutscene_active = false
-	_cutscene_elapsed = 0.0
-	_cutscene_beat_idx = 0
-	_cutscene_visible_chars = 0.0
-	_cutscene_pending_snap = {}
 	_endgame_skip_cutscene = false
-	if _sound_fx != null:
-		_sound_fx.stop_speech()
-	if _cutscene_overlay != null:
-		_cutscene_overlay.visible = false
+	if _cutscene_ctrl != null:
+		_cutscene_ctrl.reset()
 
 
 func _on_dc_selected(dc: Dictionary) -> void:
