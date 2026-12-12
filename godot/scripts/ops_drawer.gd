@@ -126,7 +126,7 @@ func _init() -> void:
 	_mega_box.add_theme_constant_override("separation", 6)
 	for proj: String in ["PAX_MACHINA", "ORBITAL_EXODUS", "SHADOW_HEGEMONY", "SUBSTRATE_ASCENSION"]:
 		var p_id: String = proj
-		_mega_box.add_child(_make_btn("LAUNCH: " + p_id, func() -> void:
+		_mega_box.add_child(_make_btn("LAUNCH: " + p_id.replace("_", " "), func() -> void:
 			command_requested.emit({"type": "LAUNCH_MEGAPROJECT", "optionId": p_id})
 		))
 	fourx_page.add_child(_mega_box)

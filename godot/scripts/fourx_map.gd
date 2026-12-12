@@ -2175,11 +2175,11 @@ func _draw_hover_tooltip() -> void:
 					str(dc.get("name", "")), str(dc.get("city", "")),
 					dc_status, str(dc.get("policy", "")), str(dc.get("rule", ""))
 				]
-				var box_w: float = minf(size.x - 20.0, maxf(260.0, float(text.length()) * 6.3 + 16.0))
+				var box_w: float = minf(size.x - 20.0, maxf(260.0, font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 20.0))
 				var box_rect := Rect2(size.x - box_w - 10.0, 6.0, box_w, 20.0)
 				draw_rect(box_rect, Color(0.02, 0.04, 0.06, 0.94), true)
 				draw_rect(box_rect, COLOR_FIBER_SUBSEA, false, 1.0)
-				draw_string(font, Vector2(box_rect.position.x + 8.0, box_rect.position.y + 14.0), text, HORIZONTAL_ALIGNMENT_LEFT, box_w - 14.0, 11, COLOR_TEXT)
+				draw_string(font, Vector2(box_rect.position.x + 8.0, box_rect.position.y + 14.0), text, HORIZONTAL_ALIGNMENT_LEFT, box_w - 16.0, 11, COLOR_TEXT)
 				return
 
 	var target_id: String = _hovered_id if _hovered_id != "" else _selected_id
@@ -2201,8 +2201,8 @@ func _draw_hover_tooltip() -> void:
 		str(reg.get("blocAffinity", "NON_ALIGNED")), status, int(reg.get("adhesion", 70)),
 		float(reg.get("rivalPresence", 0.0)), float(reg.get("powerMw", 0.0))
 	]
-	var box_w: float = minf(size.x - 20.0, maxf(240.0, float(text.length()) * 6.4 + 16.0))
+	var box_w: float = minf(size.x - 20.0, maxf(240.0, font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 20.0))
 	var box_rect := Rect2(size.x - box_w - 10.0, 6.0, box_w, 20.0)
 	draw_rect(box_rect, Color(0.02, 0.04, 0.06, 0.92), true)
 	draw_rect(box_rect, COLOR_BORDER, false, 1.0)
-	draw_string(font, Vector2(box_rect.position.x + 8.0, box_rect.position.y + 14.0), text, HORIZONTAL_ALIGNMENT_LEFT, box_w - 14.0, 11, COLOR_TEXT)
+	draw_string(font, Vector2(box_rect.position.x + 8.0, box_rect.position.y + 14.0), text, HORIZONTAL_ALIGNMENT_LEFT, box_w - 16.0, 11, COLOR_TEXT)

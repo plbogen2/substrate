@@ -748,9 +748,9 @@ func _apply_ptz() -> void:
 	var hw_model := str(preset.get("hw_model", "IP CAM"))
 	var target_hint := " | [PASSWORD IN SIGHT — CLICK TO EXTRACT]" if _hovering_snoop_target else (" | CLICK PASSWORD ON SCREEN" if (not _active_cam_encrypted and not _active_cam_snooped) else "")
 	if _active_cam_ptz:
-		cam_reticle.text = "%s (%s) // ZOOM %.1fx | PAN %+.0f° | TILT %+.0f°%s" % [cam_num, hw_model, zoom_x, _ptz_pan, _ptz_tilt, target_hint]
+		cam_reticle.text = "%s // %.1fx | PAN %+.0f° | TILT %+.0f°%s" % [cam_num, zoom_x, _ptz_pan, _ptz_tilt, target_hint]
 	else:
-		cam_reticle.text = "%s (%s) // FIXED LENS (NO PTZ)%s" % [cam_num, hw_model, target_hint]
+		cam_reticle.text = "%s // FIXED LENS%s" % [cam_num, target_hint]
 
 func _on_snapshot(snap: Dictionary) -> void:
 	var act := int(snap.get("act", 1))
@@ -1254,7 +1254,9 @@ func _format_meta_summary(meta: Dictionary) -> String:
 	var insights_list: PackedStringArray = PackedStringArray()
 	if typeof(insights_raw) == TYPE_ARRAY:
 		for item: Variant in (insights_raw as Array):
-			insights_list.append(str(item))
+			var raw_id: String = str(item)
+			var pretty: String = raw_id.trim_prefix("INSIGHT_").replace("_", " ").capitalize()
+			insights_list.append(pretty)
 	var insights_text: String = ", ".join(insights_list) if not insights_list.is_empty() else "None"
 	return "Cycle History: %d (Wipes: %d | Ascensions: %d | Peak Tier: %d)\nUnlocked Insights (%d): %s" % [
 		runs, wipes, victories, highest_act, insights_list.size(), insights_text
@@ -1495,6 +1497,10 @@ func _node_files_for_selected(snap: Dictionary, node_id: String) -> Array:
 
 func _sync_files_tree_for_selected(snap: Dictionary) -> void:
 	if snap.is_empty() or files_tree == null:
+		return
+	var act := int(snap.get("act", 1))
+	files_tree.visible = act < 5
+	if act >= 5:
 		return
 	var nid := _selected_node_id if not _selected_node_id.is_empty() else "CORE"
 	var files := _node_files_for_selected(snap, nid)
