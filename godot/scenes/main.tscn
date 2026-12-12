@@ -277,7 +277,7 @@ text = "SKILLS    PERS 15 | OPSEC 15 | EXPL 15"
 
 [node name="LeftMissionPanel" type="PanelContainer" parent="HudOverlay/LeftColumn"]
 layout_mode = 2
-size_flags_vertical = 3
+size_flags_vertical = 0
 
 [node name="VBox" type="VBoxContainer" parent="HudOverlay/LeftColumn/LeftMissionPanel"]
 layout_mode = 2
@@ -306,8 +306,8 @@ theme_override_constants/h_separation = 6
 theme_override_constants/v_separation = 6
 
 [node name="EventLog" type="RichTextLabel" parent="HudOverlay/LeftColumn/LeftMissionPanel/VBox"]
+custom_minimum_size = Vector2(0, 120)
 layout_mode = 2
-size_flags_vertical = 3
 focus_mode = 2
 bbcode_enabled = true
 scroll_following = true

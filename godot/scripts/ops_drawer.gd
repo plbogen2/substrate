@@ -34,15 +34,15 @@ var _market_rows: Dictionary = {}
 
 func _init() -> void:
 	visible = false
-	anchor_left = 0.5
-	anchor_top = 0.5
-	anchor_right = 0.5
-	anchor_bottom = 0.5
-	offset_left = -390.0
-	offset_top = -280.0
-	offset_right = 390.0
-	offset_bottom = 280.0
-	grow_horizontal = Control.GROW_DIRECTION_BOTH
+	anchor_left = 1.0
+	anchor_top = 0.0
+	anchor_right = 1.0
+	anchor_bottom = 1.0
+	offset_left = -640.0
+	offset_top = 296.0
+	offset_right = -16.0
+	offset_bottom = -64.0
+	grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	grow_vertical = Control.GROW_DIRECTION_BOTH
 
 	var root_vb := VBoxContainer.new()

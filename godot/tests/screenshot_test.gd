@@ -196,7 +196,7 @@ func _run() -> void:
 	main._on_snapshot(snap_crisis)
 	_dismiss_transition_overlays(main)
 	await _settle_frames(3)
-	await _capture_and_check("04f_act4_crisis_modal", 0.30)
+	await _capture_and_check("04f_act4_crisis_modal", 0.65)
 
 	# 5. Act 4: CorpInfilModal (GraphEdit + GraphNode)
 	main._astar_watching = false
@@ -219,7 +219,7 @@ func _run() -> void:
 	main._on_snapshot(snap_infil)
 	_dismiss_transition_overlays(main)
 	await _settle_frames(4)
-	await _capture_and_check("05_act4_corp_infil", 0.30)
+	await _capture_and_check("05_act4_corp_infil", 0.50)
 	if main._corp_infil_modal != null:
 		main._corp_infil_modal.update_state(null)
 
@@ -262,7 +262,7 @@ func _run() -> void:
 	main._on_snapshot(snap_prop)
 	_dismiss_transition_overlays(main)
 	await _settle_frames(3)
-	await _capture_and_check("06d_act5_proposal_modal")
+	await _capture_and_check("06d_act5_proposal_modal", 0.08)
 
 	# 7. Act 6: Victory modal
 	main._meta_recorded_for_run = false

@@ -18,12 +18,14 @@ func _init() -> void:
 	name = "CenterDialogueModal"
 	visible = false
 	anchor_left = 0.5
-	anchor_top = 0.5
+	anchor_top = 0.0
 	anchor_right = 0.5
-	anchor_bottom = 0.5
+	anchor_bottom = 0.0
+	offset_top = 16.0
+	offset_bottom = 16.0
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
-	grow_vertical = Control.GROW_DIRECTION_BOTH
-	custom_minimum_size = Vector2(540, 0)
+	grow_vertical = Control.GROW_DIRECTION_END
+	custom_minimum_size = Vector2(500, 0)
 
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.02, 0.04, 0.055, 0.96)
@@ -99,7 +101,7 @@ func update_from_snapshot(snap: Dictionary, suppressed: bool) -> void:
 		var btns: Array[Dictionary] = []
 		for strat: String in ["MITIGATE", "EXPLOIT", "IGNORE"]:
 			btns.append({"label": strat, "cmd": {"type": "RESOLVE_CRISIS", "optionId": strat}})
-		_present_modal("CRISIS ALERT // %s" % kind, Color(1.0, 0.35, 0.38), left, title, desc, "crisis:%s:%s" % [kind, title], btns)
+		_present_modal("CRISIS ALERT // %s" % kind.replace("_", " "), Color(1.0, 0.35, 0.38), left, title, desc, "crisis:%s:%s" % [kind, title], btns)
 		return
 
 	var task_v: Variant = snap.get("currentTask", null)
@@ -165,16 +167,10 @@ func _apply_collapse() -> void:
 	_actions_flow.visible = not is_collapsed
 	_peek_btn.text = "EXPAND" if is_collapsed else "PEEK"
 	if is_collapsed:
-		anchor_top = 0.0
-		anchor_bottom = 0.0
-		offset_top = 54.0
-		offset_bottom = 54.0
-		grow_vertical = Control.GROW_DIRECTION_END
+		offset_top = 16.0
+		offset_bottom = 16.0
 		custom_minimum_size = Vector2(360, 0)
 	else:
-		anchor_top = 0.5
-		anchor_bottom = 0.5
-		offset_top = 0.0
-		offset_bottom = 0.0
-		grow_vertical = Control.GROW_DIRECTION_BOTH
-		custom_minimum_size = Vector2(540, 0)
+		offset_top = 16.0
+		offset_bottom = 16.0
+		custom_minimum_size = Vector2(500, 0)

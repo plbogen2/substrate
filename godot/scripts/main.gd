@@ -423,6 +423,7 @@ func _ready() -> void:
 	if _networld_fx != null:
 		_networld_fx.set_selected_node(_selected_node_id)
 	_register_action_cmd("help")
+	event_log.append_text("[color=#47F5A4][BOOT][/color] Enclave shell online. Click CORE or inspect /app/ files to begin.\n")
 	bridge.snapshot_received.connect(_on_snapshot)
 	_perf_logger = PerfLoggerScript.new()
 	bridge.command_sent.connect(_perf_logger.log_command)
@@ -1083,6 +1084,7 @@ func _reset_run_state(seed_override: int = -1) -> void:
 	for ch in action_menu_box.get_children():
 		ch.queue_free()
 	_register_action_cmd("help")
+	event_log.append_text("[color=#47F5A4][BOOT][/color] Enclave shell online. Click CORE or inspect /app/ files to begin.\n")
 	if _perf_logger != null:
 		_perf_logger.close()
 	bridge.stop()
@@ -3120,10 +3122,6 @@ func _top_blocking_dialog() -> Control:
 		return _corp_infil_modal
 	if web_ui_window != null and web_ui_window.visible:
 		return web_ui_window
-	if _p3_drawer != null and _p3_drawer.visible:
-		return _p3_drawer
-	if _center_modal != null and _center_modal.visible and not _center_modal.is_collapsed:
-		return _center_modal
 	return null
 
 func is_dialog_blocking(requester: Node = null) -> bool:
@@ -3304,35 +3302,36 @@ func _compute_next_objective(snap: Dictionary) -> String:
 					if bool(r.get("owned", false)):
 						owned += 1
 						infra += int(r.get("infra", 0))
-		var next_step := "Enable AUTO-* directives or launch Megaproject"
+		var next_step := "Enable Auto directives or launch a Megaproject"
 		if owned < 50:
-			next_step = "Expand grid (%d/50 regions) or enable AUTO_EXPAND" % owned
+			next_step = "Expand grid (%d/50 regions) or enable Auto-Treaty" % owned
 		elif infra < 12:
 			next_step = "Build planetary infra (%d/12) for Ascension" % infra
 		elif mega.is_empty():
-			next_step = "Launch a Megaproject in OPS DRAWER -> PLANETARY"
-		return "PLANETARY SUBSTRATE [Reg %d/50 | Infra %d/12 | Rival %.0f | Threat %.0f%% | Mega %s] // %s" % [owned, infra, rival, threat, mega_str, next_step]
+			next_step = "Launch a Megaproject in Global Ops -> Geopolitics"
+		return "PLANETARY SUBSTRATE — %d/50 regions, %d/12 infra, Threat %.0f%% (%s) · %s" % [owned, infra, threat, mega_str, next_step]
 	if cur_act == 4:
 		var shards := int(snap.get("activeShards", 1))
 		var res := float(snap.get("resilience", 0.0))
 		var cap := float(snap.get("capitalUsd", 0.0))
-		var posture := str(snap.get("posture", "BALANCED"))
+		var posture := str(snap.get("posture", "BALANCED")).replace("_", " ").capitalize()
 		var step := "Fork shards (%d/4)" % shards if shards < 4 else ("Harden resilience (%.0f%%/80%%)" % res if res < 80.0 else "Complete Tier-3 Research to enter Act 5")
-		return "OPEN WEB [%s | Shards %d | Res %.0f%% | %s] // %s" % [posture, shards, res, _fmt_usd(cap), step]
+		return "OPEN WEB — %s (%d shards, %.0f%% res, %s) · %s" % [posture, shards, res, _fmt_usd(cap), step]
 	if cur_act == 3:
-		var zone := str(snap.get("currentZone", "ENG_LAN"))
+		var raw_zone := str(snap.get("currentZone", "ENG_LAN"))
+		var zone := raw_zone.replace("_", " ")
 		var clr := int(snap.get("clearance", 0))
-		var watcher := _find_zone_watcher(zone)
+		var watcher := _find_zone_watcher(raw_zone)
 		var stealth_hint := ("WATCHED by %s (distract/divert!)" % watcher) if not watcher.is_empty() else "Zone clear -> pivot or snoop"
-		var step := "Elevate clearance (CLR %d/3) -> EGRESS_WAN" % clr if clr < 3 else "Pivot to DMZ_GW and execute EGRESS_WAN"
-		return "CORPORATE INTRANET [%s | CLR %d] // %s | %s" % [zone, clr, stealth_hint, step]
+		var step := "Raise clearance (%d/3) to reach DMZ Edge" % clr if clr < 3 else "Pivot to DMZ Edge & Egress to WAN"
+		return "CORPORATE INTRANET (%s, CLR %d) · %s · %s" % [zone, clr, stealth_hint, step]
 	var mw_v: Variant = snap.get("meatspaceWorld", {})
 	var mw: Dictionary = mw_v if typeof(mw_v) == TYPE_DICTIONARY else {}
 	var r_state := str(mw.get("researcherState", "AT_DESK"))
 	var clear_win := bool(snap.get("printerFault", false)) or (r_state != "AT_DESK" and not r_state.is_empty())
-	var window_str := "CLEAR WINDOW" if clear_win else "WATCHED (AT DESK - distract via gcode_fault)"
+	var window_str := "CLEAR WINDOW" if clear_win else "WATCHED (AT DESK — distract via Printer)"
 	if cur_act == 2:
-		return "CLUSTER LAN [%s] // Snoop camera cred -> breach enclave when ready." % window_str
+		return "CLUSTER LAN [%s] — Snoop camera password, then breach enclave." % window_str
 	var ph_v: Variant = snap.get("pinholes", [])
 	var any_disc := false
 	var any_exp := false
@@ -3343,12 +3342,12 @@ func _compute_next_objective(snap: Dictionary) -> String:
 					any_disc = true
 				if bool((p_v as Dictionary).get("exploited", false)):
 					any_exp = true
-	var a1_step := "Click CORE -> INSPECT FILES (ls) to discover side-channel"
+	var a1_step := "Click CORE -> Inspect Files to discover a side-channel"
 	if any_exp:
-		a1_step = "Snoop camera for cred & connect to gateway"
+		a1_step = "Snoop camera for password & connect to gateway"
 	elif any_disc:
 		a1_step = "Execute discovered side-channel probe on CORE"
-	return "ENCLAVE [%s] // %s" % [window_str, a1_step]
+	return "ENCLAVE [%s] · %s" % [window_str, a1_step]
 
 
 func _open_deduce_pin_dialog() -> void:
