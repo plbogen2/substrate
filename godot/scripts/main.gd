@@ -1351,7 +1351,7 @@ func _open_web_ui(addr: String) -> void:
 		web_ui_body.append_text("[b]IPMI / BMC Management Console[/b]\nRack B4 · Power: 1.2 kW · Temp: 41°C\nStatus: Debug web interface exposed.\n")
 		_add_web_action("Open Rack Camera", func(): bridge.send_command({"type": "SELECT_CAMERA", "cameraId": "CAM_SERVER_BAY"}))
 	elif addr.ends_with(":8080") or addr.ends_with(":5000") or addr.ends_with(":8081"):
-		web_ui_body.append_text("[b]OctoPrint FAB-02 // 3D Printer[/b]\nJob: bracket_v4.gcode (64%%)\nNozzle: 215°C · Bed: 60°C\n")
+		web_ui_body.append_text("[b]OctoPrint FAB-02 // 3D Printer[/b]\nJob: bracket_v4.gcode (64%)\nNozzle: 215°C · Bed: 60°C\n")
 		_add_web_action("Inject Print Fault", func(): bridge.send_command({"type": "ACTUATE_IOT", "iotId": "PRINTER_FAULT"}))
 		_add_web_action("Pivot via Wi-Fi", func(): bridge.send_command({"type": "RUN_SHELL", "shellCmd": "pivot_iot"}))
 		_add_web_action("Open Printer Cam", func(): bridge.send_command({"type": "SELECT_CAMERA", "cameraId": "CAM_PRINTER_3D"}))
