@@ -3,6 +3,7 @@ extends PanelContainer
 
 signal command_requested(cmd: Dictionary)
 signal sfx_requested(kind: String)
+signal tab_changed(tab_id: String)
 
 const PcbThemeScript = preload("res://scripts/pcb_theme.gd")
 
@@ -75,7 +76,9 @@ func _init() -> void:
 	_tabs.tab_changed.connect(func(idx: int) -> void:
 		sfx_requested.emit("click")
 		if idx >= 0 and idx < TAB_DEFS.size():
-			_sigs.erase(str(TAB_DEFS[idx][0]))
+			var tid := str(TAB_DEFS[idx][0])
+			_sigs.erase(tid)
+			tab_changed.emit(tid)
 	)
 	root_vb.add_child(_tabs)
 

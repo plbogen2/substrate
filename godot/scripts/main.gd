@@ -1733,6 +1733,14 @@ func _build_p3_drawer() -> void:
 		else:
 			_play_sfx_click()
 	)
+	_p3_drawer.visibility_changed.connect(func() -> void:
+		if _p3_drawer.visible and not _latest_snap.is_empty():
+			_update_phase3_ui(_latest_snap)
+	)
+	_p3_drawer.tab_changed.connect(func(_tid: String) -> void:
+		if _p3_drawer.visible and not _latest_snap.is_empty():
+			_update_phase3_ui(_latest_snap)
+	)
 	_p4_fourx_box = _p3_drawer.fourx_box
 	_build_world_map_panel(hud)
 	hud.add_child(_p3_drawer)
@@ -3481,7 +3489,8 @@ func _reset_loss_glitch() -> void:
 		_loss_static_rect.visible = false
 
 func _hide_endgame_overlapping_panels() -> void:
-	for panel: Variant in [_center_modal, _radial_menu, web_ui_window, _file_viewer_panel, _p3_drawer, _corp_infil_modal]:
+	_crt_intro_waking = false
+	for panel: Variant in [_center_modal, _radial_menu, web_ui_window, _file_viewer_panel, _p3_drawer, _corp_infil_modal, _crt_intro_overlay, _crt_flash_bar]:
 		if panel != null and panel is CanvasItem:
 			(panel as CanvasItem).visible = false
 

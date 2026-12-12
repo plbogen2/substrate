@@ -6,7 +6,7 @@ extends Control
 signal closed
 
 const HUB_RADIUS := 54.0
-const PETAL_MAX_W := 134.0
+const PETAL_MAX_W := 168.0
 const PETAL_H := 30.0
 
 var _center_pos: Vector2 = Vector2.ZERO
@@ -74,7 +74,7 @@ func open_menu(screen_pos: Vector2, title: String, subtitle: String, actions: Ar
 		hide_menu()
 		return
 
-	_ring_radius = 112.0 if count <= 6 else (136.0 if count <= 10 else 160.0)
+	_ring_radius = 128.0 if count <= 6 else (150.0 if count <= 10 else 172.0)
 	var vp_size: Vector2 = get_viewport_rect().size
 	if vp_size.x <= 10.0 or vp_size.y <= 10.0:
 		vp_size = Vector2(1280.0, 720.0)
@@ -110,8 +110,6 @@ func open_menu(screen_pos: Vector2, title: String, subtitle: String, actions: Ar
 		btn.text = str(act_d.get("label", "ACTION"))
 		btn.disabled = bool(act_d.get("disabled", false))
 		btn.tooltip_text = str(act_d.get("tooltip", ""))
-		btn.clip_text = true
-		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		btn.add_theme_font_size_override("font_size", 11)
 		var b_acc: Color = act_d.get("accent", _accent) as Color
 		_style_petal_btn(btn, b_acc)
@@ -126,6 +124,8 @@ func open_menu(screen_pos: Vector2, title: String, subtitle: String, actions: Ar
 			btn.pressed.connect(hide_menu)
 		_petal_layer.add_child(btn)
 		var b_sz: Vector2 = btn.get_combined_minimum_size()
+		btn.clip_text = true
+		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b_sz.x = clampf(b_sz.x + 12.0, 82.0, PETAL_MAX_W)
 		b_sz.y = PETAL_H
 		btn.size = b_sz

@@ -8,3 +8,5 @@ playwright-report/
 godot/.godot/
 godot/bin/*.exe
 godot/bin/*.exe~
+godot/tests/screenshots/actual/
+godot/tests/screenshots/diff/
