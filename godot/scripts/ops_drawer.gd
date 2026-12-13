@@ -38,7 +38,7 @@ func _init() -> void:
 	anchor_top = 0.0
 	anchor_right = 1.0
 	anchor_bottom = 1.0
-	offset_left = -640.0
+	offset_left = -560.0
 	offset_top = 296.0
 	offset_right = -16.0
 	offset_bottom = -64.0

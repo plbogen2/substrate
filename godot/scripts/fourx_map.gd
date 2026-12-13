@@ -686,6 +686,7 @@ var _node_positions: Dictionary = {}
 var _dc_positions: Dictionary = {}
 var _territory_cells: Dictionary = {} # rid -> Array of {p1, p2, neighbor_id}
 var _territory_polys: Dictionary = {} # rid -> PackedVector2Array
+var _proj_cache_key: String = ""
 var _prev_polities: Dictionary = {}
 var _polity_flash_until: Dictionary = {}
 var _geo_loaded: bool = false
@@ -767,7 +768,10 @@ func update_regions(
 
 	if _selected_id != "" and not _region_by_id.has(_selected_id):
 		_selected_id = ""
-	_recompute_positions()
+	var proj_key := "%d:%d:%.1f:%.1f:%.3f:%.3f:%.3f" % [_regions.size(), _data_centers.size(), size.x, size.y, _globe_lon, _globe_lat, _globe_zoom]
+	if proj_key != _proj_cache_key:
+		_proj_cache_key = proj_key
+		_recompute_positions()
 	queue_redraw()
 
 
@@ -1146,7 +1150,8 @@ func _recompute_positions() -> void:
 		if xyz.z > 0.02:
 			_dc_positions[dcid] = _globe_center + Vector2(xyz.x, -xyz.y) * _globe_radius
 
-	_recompute_territory_cells(_globe_radius * 2.0)
+	if _geo_countries.is_empty():
+		_recompute_territory_cells(_globe_radius * 2.0)
 
 
 func _recompute_territory_cells(w: float) -> void:
