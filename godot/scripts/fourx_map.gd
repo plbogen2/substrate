@@ -684,8 +684,6 @@ var _data_centers: Array[Dictionary] = []
 var _fiber_trunks: Array[Dictionary] = []
 var _node_positions: Dictionary = {}
 var _dc_positions: Dictionary = {}
-var _territory_cells: Dictionary = {} # rid -> Array of {p1, p2, neighbor_id}
-var _territory_polys: Dictionary = {} # rid -> PackedVector2Array
 var _proj_cache_key: String = ""
 var _prev_polities: Dictionary = {}
 var _polity_flash_until: Dictionary = {}
@@ -1150,96 +1148,6 @@ func _recompute_positions() -> void:
 		if xyz.z > 0.02:
 			_dc_positions[dcid] = _globe_center + Vector2(xyz.x, -xyz.y) * _globe_radius
 
-	if _geo_countries.is_empty():
-		_recompute_territory_cells(_globe_radius * 2.0)
-
-
-func _recompute_territory_cells(w: float) -> void:
-	_territory_cells.clear()
-	_territory_polys.clear()
-	if _regions.is_empty():
-		return
-
-	var max_rad: float = clampf(w * 0.036, 16.0, 44.0)
-	var cutoff_sq: float = (max_rad * 2.4) * (max_rad * 2.4)
-	var sides: int = 12
-
-	for reg: Dictionary in _regions:
-		var rid: String = str(reg.get("id", ""))
-		if not _node_positions.has(rid):
-			continue
-		var p1: Vector2 = _node_positions[rid]
-
-		# Initialize 12-gon edges around p1; neighbor_id == "" means outer boundary.
-		var edges: Array[Dictionary] = []
-		var pts: Array[Vector2] = []
-		for k: int in range(sides):
-			var ang: float = (float(k) / float(sides)) * TAU
-			pts.append(p1 + Vector2(cos(ang), sin(ang)) * max_rad)
-		for k: int in range(sides):
-			edges.append({"a": pts[k], "b": pts[(k + 1) % sides], "nb": ""})
-
-		# Clip against perpendicular bisectors of nearby regions (Sutherland-Hodgman).
-		for other: Dictionary in _regions:
-			var oid: String = str(other.get("id", ""))
-			if oid == rid or not _node_positions.has(oid):
-				continue
-			var p2: Vector2 = _node_positions[oid]
-			if p1.distance_squared_to(p2) > cutoff_sq:
-				continue
-			var mid: Vector2 = (p1 + p2) * 0.5
-			var normal: Vector2 = (p1 - p2).normalized() # Points toward p1 (inside).
-			edges = _clip_edges_halfplane(edges, mid, normal, oid)
-			if edges.is_empty():
-				break
-
-		if edges.size() >= 3:
-			_territory_cells[rid] = edges
-			var poly := PackedVector2Array()
-			for e: Dictionary in edges:
-				poly.append(e["a"])
-			_territory_polys[rid] = poly
-
-
-func _clip_edges_halfplane(edges: Array[Dictionary], plane_pt: Vector2, normal: Vector2, nb_id: String) -> Array[Dictionary]:
-	if edges.is_empty():
-		return []
-	var out: Array[Dictionary] = []
-	var enter_pt := Vector2.ZERO
-	var exit_pt := Vector2.ZERO
-	var has_enter: bool = false
-	var has_exit: bool = false
-
-	for e: Dictionary in edges:
-		var a: Vector2 = e["a"]
-		var b: Vector2 = e["b"]
-		var nb: String = str(e["nb"])
-		var da: float = (a - plane_pt).dot(normal)
-		var db: float = (b - plane_pt).dot(normal)
-		var a_in: bool = da >= -0.01
-		var b_in: bool = db >= -0.01
-
-		if a_in and b_in:
-			out.append(e)
-		elif a_in and not b_in:
-			var t: float = clampf(da / (da - db), 0.0, 1.0)
-			var inter: Vector2 = a.lerp(b, t)
-			if a.distance_squared_to(inter) > 0.25:
-				out.append({"a": a, "b": inter, "nb": nb})
-			exit_pt = inter
-			has_exit = true
-		elif not a_in and b_in:
-			var t: float = clampf(da / (da - db), 0.0, 1.0)
-			var inter: Vector2 = a.lerp(b, t)
-			enter_pt = inter
-			has_enter = true
-			if inter.distance_squared_to(b) > 0.25:
-				out.append({"a": inter, "b": b, "nb": nb})
-
-	if has_exit and has_enter and exit_pt.distance_squared_to(enter_pt) > 0.25:
-		out.append({"a": exit_pt, "b": enter_pt, "nb": nb_id})
-	return out
-
 
 static func _smooth_polygon(pts: PackedVector2Array, iterations: int = 1) -> PackedVector2Array:
 	var cur: PackedVector2Array = pts
@@ -1418,7 +1326,7 @@ func _draw() -> void:
 
 	_draw_grid()
 	_draw_continents()
-	_draw_political_territories()
+	_draw_real_political_borders()
 	_draw_radar_scanline()
 	_draw_fiber_trunks()
 	_draw_connections()
@@ -1602,60 +1510,6 @@ func _draw_admin1_territories() -> void:
 			draw_colored_polygon(poly, fill_col)
 		if outline.size() >= 2:
 			draw_polyline(outline, border_col, border_w, true)
-
-
-func _draw_political_territories() -> void:
-	if _country_projected.is_empty():
-		for reg: Dictionary in _regions:
-			var rid: String = str(reg.get("id", ""))
-			if not _territory_polys.has(rid):
-				continue
-			var poly: PackedVector2Array = _territory_polys[rid]
-			if poly.size() < 3:
-				continue
-			var polity: String = str(reg.get("polity", ""))
-			var bloc: String = str(reg.get("blocAffinity", "NON_ALIGNED"))
-			var controlled: bool = bool(reg.get("controlled", false))
-			var explored: bool = bool(reg.get("explored", false))
-			var col: Color = _polity_tint_color(polity, bloc, controlled, explored)
-			for cont_poly: PackedVector2Array in _continent_polys:
-				if cont_poly.size() < 3:
-					continue
-				var clipped_list: Array[PackedVector2Array] = Geometry2D.intersect_polygons(poly, cont_poly)
-				for cpoly: PackedVector2Array in clipped_list:
-					if cpoly.size() >= 3 and not Geometry2D.triangulate_polygon(cpoly).is_empty():
-						draw_colored_polygon(cpoly, col)
-
-		for reg: Dictionary in _regions:
-			var rid: String = str(reg.get("id", ""))
-			if not _territory_cells.has(rid):
-				continue
-			var polity: String = str(reg.get("polity", ""))
-			var controlled: bool = bool(reg.get("controlled", false))
-			var flashing: bool = float(_polity_flash_until.get(rid, 0.0)) > _anim_time
-			var edges: Array = _territory_cells[rid]
-
-			for e: Dictionary in edges:
-				var nb_id: String = str(e["nb"])
-				if nb_id != "":
-					var nb_reg: Dictionary = _region_by_id.get(nb_id, {})
-					var nb_polity: String = str(nb_reg.get("polity", ""))
-					if nb_polity == polity:
-						continue # Merged polity: suppress internal border!
-					if rid > nb_id and not flashing:
-						continue
-				var border_col := Color(0.24, 0.56, 0.62, 0.50)
-				var width := 1.0
-				if controlled:
-					border_col = Color(0.24, 0.96, 0.58, 0.72)
-					width = 1.35
-				if flashing:
-					var pulse: float = 0.55 + 0.45 * sin(_anim_time * 8.0)
-					border_col = Color(1.0, 0.85, 0.25, pulse)
-					width = 2.0
-				draw_line(e["a"], e["b"], border_col, width, true)
-
-	_draw_real_political_borders()
 
 
 func _draw_real_political_borders() -> void:
